@@ -16,11 +16,12 @@ const {pathToFileURL}=require('node:url');
       const binding={kind:'head',timeline:'对白剪辑',project:'示例工程',start:528,tc:'00:00:22:00',fps:24};
       const eleven={hasKey:true,keySource:'stored',voices:[{id:'fixture-cast-00000001',name:'林医生',icon:'🌙'}]};
       const priorTake={modelId:'eleven_v4',voiceId:'archive',voiceName:'旧版旁白',text:'窗外下雪了。',stability:0.31,similarity:0.82};
-      const data={busy:false,hasKey:false,binding,jobs:[{id:'archived',provider:'eleven',label:'旧版旁白',state:'ready',time:1,takeNumber:1,take:priorTake,entries:[]}],eleven};
+      const priorJob={id:'archived',provider:'eleven',label:'旧版旁白',state:'ready',time:1,takeNumber:1,take:priorTake,entries:[]};
+      const data={busy:false,hasKey:false,binding,jobs:sessionStorage.getItem('fixtureHoldHistory')?[]:[priorJob],eleven};
       // v0.3.1 的草稿只有平铺参数，安装升级后应能恢复到原先的 23%。
       const key='elevenlabs.performance-draft.v1';
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({modelId:'eleven_v4',stability:0.23,similarity:0.68}));
-      window.fixture={data,requests:[],saves:0};
+      window.fixture={data,priorJob,requests:[],saves:0};
       window.studio=new Proxy({},{get:(_,method)=>async input=>{
         const replies={state:data,capture:binding,listElevenVoices:[{id:'fixture-cast-00000002',name:'云端角色'}]};
         if(method==='generateEleven'){
@@ -125,14 +126,52 @@ const {pathToFileURL}=require('node:url');
     assert.match(await page.locator('#el-cloud').getAttribute('data-disabled-reason'),/密钥/);
     assert.match(await page.locator('#el-cloud-note').innerText(),/配置 ElevenLabs 密钥/);
     await page.getByRole('button',{name:'关闭设置'}).click();
-    assert(await page.locator('#el-add-voice').isVisible());await page.locator('#el-add-voice').click();
+    // 删除仍在复录的角色后，旧草稿继续指向这个角色；一份全新的空草稿才显示添加入口。
+    assert.match(await page.locator('#el-voice option:checked').innerText(),/林医生.*待核对/);
+    await page.evaluate(()=>localStorage.removeItem('elevenlabs.performance-draft.v1'));await page.reload();await openMode();
+    await page.evaluate(()=>{fixture.data.eleven.voices=[];});
+    await page.locator('#el-add-voice').waitFor();await page.locator('#el-add-voice').click();
     assert(await page.locator('#el-id').evaluate(e=>e===document.activeElement));await save.click();
     assert.equal(await page.locator('#el-id').getAttribute('aria-invalid'),'true');
     assert.match(await page.locator('#el-id-error').innerText(),/声音 ID/);
     await page.getByRole('button',{name:'关闭设置'}).click();
-    page.once('dialog',d=>d.accept());assert(await page.evaluate(()=>elevenPanel.loadTake(fixture.data.jobs.find(j=>j.id==='archived').take)));
+    assert(await page.evaluate(()=>elevenPanel.loadTake({...fixture.data.jobs.find(j=>j.id==='archived').take,voiceName:'我的旧旁白'})));
+    await page.evaluate(()=>sessionStorage.setItem('fixtureHoldHistory','1'));
+    await page.reload();await openMode();
+    try{
+      await page.waitForFunction(()=>document.querySelector('#el-voice')?.value==='archive');
+    }catch(error){
+      // CI 只记录虚构 ID，排查持久化、初始化与浏览器表单恢复的顺序。
+      const diagnostic=await page.evaluate(()=>{
+        const safe=id=>['archive','fixture-cast-00000001','fixture-cast-00000002',''].includes(id)?id:'unknown';
+        const select=document.querySelector('#el-voice'),stored=JSON.parse(localStorage.getItem('elevenlabs.performance-draft.v1')||'{}');
+        return {stored:safe(stored.voiceId),selected:safe(select?.value),options:[...(select?.options||[])].map(o=>safe(o.value)),history:(window.fixture?.data?.jobs||[]).map(j=>safe(j.take?.voiceId))};
+      });
+      throw Error('历史角色重载超时 '+JSON.stringify(diagnostic),{cause:error});
+    }
+    assert.match(await page.locator('#el-voice option:checked').innerText(),/我的旧旁白.*待核对/);
+    // 重开插件先收到收藏列表，尚无任何历史记录。只有用户亲自选择另一角色才能切换身份。
+    await page.locator('#generate').click();await page.locator('#dialog[open]').waitFor();
+    assert.equal(await page.locator('#el-id').inputValue(),'archive');assert.equal(await page.evaluate(()=>fixture.requests.length),0);
+    await page.getByRole('button',{name:'关闭设置'}).click();
+    await page.evaluate(()=>{sessionStorage.removeItem('fixtureHoldHistory');fixture.data.jobs=[fixture.priorJob];});
+    await page.waitForFunction(()=>document.querySelector('#el-voice-note').hidden);
+    assert.equal(await page.locator('#el-voice').inputValue(),'archive');
+    // 模拟下拉框被浏览器静默还原，立即提交也应只使用草稿中的角色。
+    await page.evaluate(()=>{document.querySelector('#el-voice').value='fixture-cast-00000001';document.querySelector('#generate').click();});
+    await page.waitForFunction(()=>fixture.requests.length===1);
+    assert.equal(await page.evaluate(()=>fixture.requests[0].voiceId),'archive');
+    assert.equal(await page.locator('#el-voice').inputValue(),'archive');
+    // 旧草稿没有缓存显示名，用已核对的历史恢复；亲自换声后使用新选择。
+    await page.evaluate(()=>{
+      const key='elevenlabs.performance-draft.v1',old=JSON.parse(localStorage.getItem(key));
+      delete old.archivedVoiceName;delete old.useArchivedVoice;localStorage.setItem(key,JSON.stringify(old));
+    });
     await page.reload();await openMode();await page.waitForFunction(()=>document.querySelector('#el-voice')?.value==='archive');
     assert.match(await page.locator('#el-voice option:checked').innerText(),/旧版旁白/);
-    assert.deepEqual(errors,[]);console.log(tags.length+' 个官方示例、旧草稿模型参数分开记忆、复录、角色新增与保存防连点、近旁错误提示和窄窗检查通过');
+    await page.locator('#el-voice').selectOption('fixture-cast-00000001');await page.locator('#generate').click();
+    await page.waitForFunction(()=>fixture.requests.length===1);
+    assert.equal(await page.evaluate(()=>fixture.requests[0].voiceId),'fixture-cast-00000001');
+    assert.deepEqual(errors,[]);console.log(tags.length+' 个表演示例、模型与历史角色恢复、迟到记录、空历史零请求、下拉框静默重置和主动换声均通过');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

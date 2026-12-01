@@ -1,4 +1,4 @@
-达芬奇声音工作室 0.4.0
+达芬奇声音工作室 0.4.1
 
 安装：完整解压后双击 Install-Mac.command 或 Install-Windows.cmd。在达芬奇「工作区 → 脚本」选「ElevenLabs 电影配音」录对白，或选「Seed Audio Studio」做看图配音、视频配声、翻译和拆轨。也可以在同一个窗口内用顶部图标切换。
 

@@ -8,8 +8,10 @@ window.elevenPanel = (() => {
   const groups = ['心境','态度','发声','节奏','反应'];
   const frequent = ['whispers','hesitant','angry','sighs','pause'];
   let draft = {...defaults}, account = {hasKey:false,voices:[]}, voiceSignature = '', selectedGroup = '心境', accountVoices = [], archivedVoice = null;
-  let composing = false, writing = false, listing = false, controlsLocked;
+  let composing = false, writing = false, listing = false, controlsLocked, knownJobs=[];
   try { Object.assign(draft, JSON.parse(localStorage.getItem(storageName)) || {}); } catch {}
+  // 早期草稿只保存声音 ID。若该声音刚好被移出收藏，也先核对历史，保留已选身份。
+  if(draft.useArchivedVoice===undefined&&draft.voiceId)draft.useArchivedVoice=true;
   if (!draft.modelParameters || typeof draft.modelParameters !== 'object' || Array.isArray(draft.modelParameters)) {
     // 旧草稿即使正在使用 v3，也可能带有此前在 v4 调好的相似度。
     draft.modelParameters = {eleven_v4:{similarity:draft.similarity}};
@@ -25,7 +27,8 @@ window.elevenPanel = (() => {
   // HTML 骨架只放固定界面文字。账号返回的声音昵称、ID 和用户自选图标一律通过 textContent/value 写入。
   panel.innerHTML = `
     <div class="el-role-row"><div class="el-field"><label for="el-voice">角色声音</label>
-      <select id="el-voice" hidden></select><button type="button" id="el-add-voice">添加角色声音</button></div><button type="button" id="el-manage" title="管理角色声音" hidden></button></div>
+      <select id="el-voice" autocomplete="off" aria-describedby="el-voice-note" hidden></select><button type="button" id="el-add-voice">添加角色声音</button></div><button type="button" id="el-manage" title="管理角色声音" hidden></button></div>
+    <small id="el-voice-note" role="status" hidden></small>
     <div class="el-script-block"><div class="el-label-row"><label for="el-script">台词</label><small id="el-count"></small></div>
       <textarea id="el-script" name="elevenScript" rows="4" spellcheck="false" placeholder="写下这句台词，把光标放在表演发生变化的位置。"></textarea></div>
     <section class="el-cues" aria-labelledby="el-cue-title"><div class="el-label-row">
@@ -140,18 +143,32 @@ window.elevenPanel = (() => {
     modeLimits();
   }
   showDraft();
-  function selectedVoices(){
+  function syncVoiceSelect(listChanged=false){
     const voices=account.voices||[];
-    return archivedVoice&&!voices.some(v=>v.id===archivedVoice.id)?[...voices,archivedVoice]:voices;
+    const previous=archivedVoice;archivedVoice=null;
+    if(draft.voiceId&&draft.useArchivedVoice&&!voices.some(v=>v.id===draft.voiceId)){
+      // 收藏和历史可能分批返回。先保留草稿中的角色身份，再按相同 ID 核对本地生成记录。
+      const take=knownJobs.find(job=>job.provider==='eleven'&&job.take?.voiceId===draft.voiceId)?.take;
+      if(!draft.archivedVoiceName&&take?.voiceName){draft.archivedVoiceName=take.voiceName;persist();}
+      archivedVoice={id:draft.voiceId,name:draft.archivedVoiceName||'历史声音',verified:!!take};
+    }
+    if(listChanged||previous?.id!==archivedVoice?.id||previous?.name!==archivedVoice?.name||previous?.verified!==archivedVoice?.verified){
+      chooser.replaceChildren();
+      for(const voice of voices)chooser.append(new Option((voice.icon||'🎙️')+'　'+voice.name,voice.id));
+      if(archivedVoice)chooser.append(new Option('🎙️　'+archivedVoice.name+(archivedVoice.verified?'':'（待核对）'),archivedVoice.id));
+      chooser.hidden=!chooser.options.length;$('#el-add-voice').hidden=!chooser.hidden;$('#el-manage').hidden=chooser.hidden;
+      const note=$('#el-voice-note');note.hidden=!archivedVoice||archivedVoice.verified;
+      note.textContent=note.hidden?'':'暂未找到这位角色的生成记录。可在设置中保存原声音 ID，或选择其他角色。';
+    }
+    if(!archivedVoice&&!voices.some(v=>v.id===draft.voiceId))draft.voiceId=voices[0]?.id||'';
+    // 浏览器可能在重载后自行恢复下拉框的显示值。以草稿为准，用户主动选择则由 change 事件写回草稿。
+    if(chooser.value!==draft.voiceId)chooser.value=draft.voiceId;
   }
-  function drawVoiceSelect(){
-    const voices=selectedVoices();chooser.replaceChildren();
-    chooser.hidden=!voices.length;$('#el-add-voice').hidden=!!voices.length;$('#el-manage').hidden=!voices.length;
-    for(const voice of voices)chooser.append(new Option((voice.icon||'🎙️')+'　'+voice.name,voice.id));
-    // 首次进入时状态尚在读取，保留上次选择，收到真实声音列表后再选择有效角色。
-    if(voices.length){if(!voices.some(v=>v.id===draft.voiceId))draft.voiceId=voices[0].id;chooser.value=draft.voiceId;}
-  }
-  chooser.onchange=()=>{draft.voiceId=chooser.value;draft.useArchivedVoice=archivedVoice?.id===chooser.value;persist();};
+  chooser.onchange=()=>{
+    draft.voiceId=chooser.value;draft.useArchivedVoice=archivedVoice?.id===chooser.value;
+    if(!draft.useArchivedVoice)delete draft.archivedVoiceName;
+    syncVoiceSelect();persist();updatePrimary();
+  };
   function openSettings(prefer) {
     if(!$('#dialog').open)$('#settings').click();$('#el-preferences').open=prefer==='voice'||(prefer!=='key'&&account.hasKey);
     const field=(prefer==='key'||(!prefer&&!account.hasKey))?$('#el-key'):$('#el-id');
@@ -236,9 +253,10 @@ window.elevenPanel = (() => {
     const invalid=settings.querySelector('[aria-invalid="true"]');if(invalid){invalid.focus();return;}
     writing=true;setVoiceControls();voiceNote('el-form-note','正在保存角色…');
     try{
-      await rpc('saveElevenVoice',voice);if(archivedVoice?.id===voice.id)archivedVoice=null;
+      await rpc('saveElevenVoice',voice);
       // 后台轮询可能恰好在进行。主动读回刚保存的角色，再选中它，避免旧列表抢先选回第一位。
-      sync(await rpc('state'));draft.voiceId=voice.id;draft.useArchivedVoice=false;drawVoiceSelect();persist();resetForm();updatePrimary();
+      sync(await rpc('state'));draft.voiceId=voice.id;draft.useArchivedVoice=false;delete draft.archivedVoiceName;
+      syncVoiceSelect();persist();resetForm();updatePrimary();
       voiceNote('el-form-note','已保存「'+voice.name+'」，配音时可直接选择。');
     }catch(error){voiceNote('el-form-note',error.message,true);}
     finally{writing=false;setVoiceControls();}
@@ -263,28 +281,30 @@ window.elevenPanel = (() => {
   };
   function sync(fullState){
     const current=fullState?.eleven;if(!current)return;account=current;
-    // 从历史复录时，声音可能已移出收藏。重开插件后仍用该版记录的角色，不默默换成第一人。
-    if(draft.useArchivedVoice&&!archivedVoice&&!account.voices.some(v=>v.id===draft.voiceId)){
-      const take=fullState.jobs?.find(j=>j.provider==='eleven'&&j.take?.voiceId===draft.voiceId)?.take;
-      if(take)archivedVoice={id:take.voiceId,name:take.voiceName||'历史声音',icon:'🎙️'};
-    }
+    knownJobs=Array.isArray(fullState.jobs)?fullState.jobs:[];
     if(!account.hasKey&&accountVoices.length){accountVoices=[];$('#el-account-voice').replaceChildren();$('#el-account-voice').hidden=true;}
     const stamp=JSON.stringify(account.voices),listChanged=stamp!==voiceSignature;
-    if(listChanged){voiceSignature=stamp;drawVoiceSelect();drawSavedVoices();}
+    if(listChanged){voiceSignature=stamp;drawSavedVoices();}
+    syncVoiceSelect(listChanged);
     setVoiceControls(listChanged);
   }
   function primaryLabel(s){
     if(!s?.eleven?.hasKey)return '配置 ElevenLabs 密钥';
-    if(!chooser.value)return '添加角色声音';
+    if(archivedVoice&&!archivedVoice.verified)return '配置历史声音';
+    if(!draft.voiceId)return '添加角色声音';
     return '生成配音';
   }
   async function submit(){
     if(!account.hasKey){openSettings('key');return;}
-    if(!chooser.value){openSettings('voice');return;}
+    syncVoiceSelect();
+    if(archivedVoice&&!archivedVoice.verified){
+      openSettings('voice');editVoice(archivedVoice);voiceNote('el-form-note','请核对原声音 ID，存入角色库后即可配音。');return;
+    }
+    if(!draft.voiceId){openSettings('voice');return;}
     const text=script.value.trim();
     if(!text.replace(/\[[^\]]*\]/g,'').trim()){script.focus();throw Error('请写下至少一句要配的台词。');}
     if(characterCount(text)>(draft.modelId==='eleven_v3'?5000:100000)){script.focus();throw Error('台词超过当前模型的字符上限，请按镜头分次生成。');}
-    const request={text,voiceId:chooser.value,modelId:draft.modelId,stability:draft.stability};
+    const request={text,voiceId:draft.voiceId,modelId:draft.modelId,stability:draft.stability};
     if(draft.languageCode)request.languageCode=draft.languageCode;
     if(draft.modelId==='eleven_v4')request.similarity=draft.similarity;
     await long(async()=>await jobCompletion(await rpc('generateEleven',request),'eleven'),'正在提交 ElevenLabs 配音');
@@ -293,8 +313,9 @@ window.elevenPanel = (() => {
     if(!take?.voiceId||!Object.hasOwn(models,take.modelId)||typeof take.text!=='string')throw Error('这版配音缺少可恢复的参数。');
     const restored={text:take.text,voiceId:take.voiceId,modelId:take.modelId,languageCode:take.languageCode||'',stability:take.stability??defaults.stability,similarity:take.similarity??defaults.similarity};
     if(script.value.trim()&&Object.keys(restored).some(key=>restored[key]!==draft[key])&&!confirm('载入这版台词和表演参数，替换当前配音草稿？'))return false;
-    archivedVoice=account.voices.some(v=>v.id===take.voiceId)?null:{id:take.voiceId,name:take.voiceName||'历史声音',icon:'🎙️'};
-    rememberParameters();Object.assign(draft,restored,{useArchivedVoice:!!archivedVoice});showDraft();drawVoiceSelect();persist();script.focus({preventScroll:true});feedback('已载入这版台词和表演参数。');return true;
+    const saved=account.voices.find(v=>v.id===take.voiceId);
+    rememberParameters();Object.assign(draft,restored,{useArchivedVoice:true,archivedVoiceName:take.voiceName||saved?.name||''});
+    showDraft();syncVoiceSelect(true);persist();updatePrimary();script.focus({preventScroll:true});feedback('已载入这版台词和表演参数。');return true;
   }
   if(typeof state!=='undefined')sync(state);
   return {refresh:sync,primaryLabel,submit,loadTake,openSettings,cost:()=>account.hasKey?'生成使用 ElevenLabs 账号额度':'首次使用需连接 ElevenLabs'};
