@@ -10,7 +10,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    window.qa={state:{jobs:[],binding,busy:false,hasKey:false,hasStorage:false},calls:[],job};
    window.studio=new Proxy({},{get:(_,name)=>async p=>{
     window.qa.calls.push({name,p});
-    if(name==='saveKey')window.qa.state.hasKey=true;
+    if(name==='verifyKey'){window.qa.state.hasKey=true;return {ok:true,value:{status:'connected',message:'测试连接通过',stored:true}};}
     if(name==='saveStorage')window.qa.state.hasStorage=true;
     const values={state:window.qa.state,capture:binding,tracks:{tracks:[{index:1,name:'对白'}]},captures:[],scan:{id:'plan',clips:[{id:'a',name:'镜头一',start:264,end:408,duration:6}]},
      pickVideo:{id:'fixture-video',name:'雨夜街口.mp4',duration:6,width:1280,height:720},pick:[{id:'fixture-audio',name:'角色参考.wav'}]};
@@ -27,7 +27,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await b('从时间线抓取声音').focus();await tip.waitFor();assert((await tip.innerText()).includes('整轨'));
   await page.keyboard.press('Enter');await page.locator('#captureDialog[open]').waitFor();await page.locator('#grabScope').selectOption('track');
   await page.locator('#candidates input:checked').waitFor();await b('重新读取当前播放头和轨道').hover();await tip.waitFor();assert((await tip.innerText()).includes('重新读取'));
-  await page.keyboard.press('Escape');await click('配置模型密钥');await page.locator('#key').fill('fixture-only');await click('保存密钥');
+  await page.keyboard.press('Escape');await click('配置模型密钥');await page.locator('#key').fill('fixture-only');await click('保存并验证');
   await click('关闭设置');assert.equal(await page.locator('#key').inputValue(),'');
   await click('视频配声');await click('从电脑导入视频');await page.locator('#exportName').getByText(/雨夜街口/).waitFor();
   await page.locator('#prompt').fill('她收起雨伞，轻声说：“我到了。”\n街道远处留一点车声。');

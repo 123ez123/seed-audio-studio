@@ -2,12 +2,24 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {atomic}=require('./store.cjs');
 class LuaClient {
   constructor(dir,{onFailure=()=>{}}={}){
-    this.dir=fs.realpathSync(dir);this.chain=Promise.resolve();this.closed=false;
+    this.dir=fs.realpathSync(dir);this.chain=Promise.resolve();this.closed=false;this.onFailure=onFailure;this.started=Date.now();this.pending=0;
     // 心跳也写同一块磁盘，不能让磁盘满从定时器逃出、直接结束整个配音进程。
     atomic(path.join(this.dir,'alive.json'),{time:Date.now()/1000});
-    this.heartbeat=()=>{if(this.closed)return;try{atomic(path.join(this.dir,'alive.json'),{time:Date.now()/1000});}catch(error){this.close();try{onFailure(error);}catch{}}};
+    this.heartbeat=()=>{if(this.closed)return;try{atomic(path.join(this.dir,'alive.json'),{time:Date.now()/1000});}catch(error){this.fail(error);}};
     this.timer=setInterval(this.heartbeat,2000);this.timer.unref();
     this.root=this.proxy(1);
+  }
+  hostAvailable(now=Date.now()){
+    if(this.closed)return false;
+    // 处理宿主请求时 Lua 可能正在阻塞调用导出或导入，期间由该请求自己的超时机制判断连接。
+    if(this.pending||now-this.started<15000)return true;
+    try{return now-fs.statSync(path.join(this.dir,'host.clock')).mtimeMs<15000;}
+    catch{return false;}
+  }
+  fail(error){
+    if(this.closed)return;
+    this.close();
+    this.onFailure(error);
   }
   proxy(handle){return new Proxy({_object:handle},{get:(target,method)=>{
     if(method==='then')return undefined; // 防止 await 把远程对象误判为 Promise。
@@ -20,22 +32,22 @@ class LuaClient {
     const run=()=>new Promise((resolve,reject)=>{
       if(this.closed)return reject(Error('达芬奇脚本连接已关闭'));
       const id=crypto.randomUUID(),response=path.join(this.dir,'response-'+id+'.json'),deadline=Date.now()+60000;
-      atomic(path.join(this.dir,'request.json'),{id,handle,method,args});
+      try{atomic(path.join(this.dir,'request.json'),{id,handle,method,args});}catch(e){this.fail(e);return reject(Error('无法向达芬奇发送请求，请检查磁盘空间并重开插件'));}
       const poll=()=>{
         if(this.closed)return reject(Error('达芬奇脚本连接已关闭'));
         if(fs.existsSync(response)){
-          let result;try{result=JSON.parse(fs.readFileSync(response,'utf8'));fs.unlinkSync(response);}catch(e){this.close();return reject(Error('达芬奇响应无法读取，请重新打开插件后核对结果'));}
+          let result;try{result=JSON.parse(fs.readFileSync(response,'utf8'));fs.unlinkSync(response);}catch(e){this.fail(e);return reject(Error('达芬奇响应无法读取，请重新打开插件后核对结果'));}
           if(!result.ok)return reject(Error(result.error||'达芬奇操作失败'));
           let value=this.decode(result.value);
           if(['GetVersion','GetItemListInTrack','GetLinkedItems','ImportMedia','AppendToTimeline','GetRenderJobList'].includes(method)&&value&&!Array.isArray(value))value=Object.values(value);
           return resolve(value);
         }
         // 超时后无法确认远端是否已执行写入，立即停止后续操作，防止排队重放。
-        if(Date.now()>deadline){this.close();return reject(Error('达芬奇脚本响应超时，请关闭插件后从脚本菜单重新打开并核对结果'));}
+        if(Date.now()>deadline){const err=Error('达芬奇脚本响应超时，请关闭插件后从脚本菜单重新打开并核对结果');this.fail(err);return reject(err);}
         setTimeout(poll,15);
       };poll();
     });
-    const result=this.chain.then(run,run);this.chain=result.catch(()=>{});return result;
+    this.pending++;const result=this.chain.then(run,run).finally(()=>{this.pending--;});this.chain=result.catch(()=>{});return result;
   }
   close(){this.closed=true;clearInterval(this.timer);try{fs.writeFileSync(path.join(this.dir,'stop'),'');}catch{}}
 }

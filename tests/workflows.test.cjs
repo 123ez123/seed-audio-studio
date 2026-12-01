@@ -43,3 +43,24 @@ test('等待中双击与取消均不会再次提交',async t=>{
  jobs.setKey('qa-fake-key');const work=jobs.start({...base,mode:'text'},{start:0});await started;
  await assert.rejects(jobs.start({...base,mode:'text'},{start:0}),/正在处理/);jobs.cancel();await assert.rejects(work,/停止/);assert.equal(posts,1);assert.equal(jobs.list[0].state,'unknown');
 });
+test('零文件和部分成功保留可处理的失败原因，只重取缺失文件',async t=>{
+ const {dir,wav}=setup(t),vault={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
+ let phase=0,posts=0;const attempts=[];
+ const jobs=new Jobs(dir,dir,vault,{check:async()=>{}},{
+   post:async()=>{posts++;return {id:'paid-once',content:{audios:[{url:'A'},{url:'B'}]}};},
+   download:async(url,dest)=>{
+     attempts.push(url);
+     if(!phase)throw Object.assign(Error('private-path/fake-secret'),{code:'ENOSPC'});
+     if(phase===1&&url==='B')throw Object.assign(Error('private-query/fake-secret'),{code:'ETIMEDOUT'});
+     fs.copyFileSync(wav,dest);
+   }
+ });
+ jobs.setKey('qa-fake-key');
+ const id=await jobs.start({mode:'text',prompt:'测试一句'},{start:0});
+ let job=jobs.find(id);assert.equal(job.state,'partial');assert(job.entries.every(e=>!e.ready&&e.error.includes('磁盘空间不足')));
+ phase=1;assert.deepEqual(await jobs.recover(id),{ready:1,total:2});
+ job=jobs.find(id);assert.equal(job.entries[0].error,undefined);assert.match(job.entries[1].error,/网络/);
+ phase=2;assert.deepEqual(await jobs.recover(id),{ready:2,total:2});assert.equal(job.state,'ready');
+ assert.deepEqual(attempts,['A','B','A','B','B']);assert.equal(posts,1);
+ assert.doesNotMatch(fs.readFileSync(jobs.file,'utf8'),/private-path|fake-secret/);
+});

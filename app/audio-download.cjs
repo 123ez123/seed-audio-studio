@@ -84,7 +84,13 @@ async function download(raw, dest, signal, options = {}) {
     let bytes = 0, opened = false;
     const output = createWriteStream(dest);
     output.once('open', () => opened = true);
-    const limiter = new Transform({ transform(chunk, _, done) { bytes += chunk.length; done(bytes > maxBytes ? limitError() : null, chunk); } });
+    const total=Number(response.headers['content-length']);
+    const limiter = new Transform({ transform(chunk, _, done) {
+        bytes+=chunk.length;
+        if(bytes>maxBytes)return done(limitError());
+        options.onProgress?.(total>0?bytes/total:null);
+        done(null,chunk);
+    } });
     try {
         await pipeline(response, limiter, output, { signal: abort });
     }

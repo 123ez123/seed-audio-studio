@@ -33,8 +33,11 @@ while IFS= read -r line; do
 done < checksums.sha256
 printf '%s' "$exe" > "$stage/exe"
 printf '%s' "$version" > "$stage/version"
-cp 'Seed Audio Studio.lua' "$scripts/.Seed Audio Studio.$$.tmp"
-mv "$scripts/.Seed Audio Studio.$$.tmp" "$scripts/Seed Audio Studio.lua"
 mv "$stage/exe" "$root/electron.txt"
 mv "$stage/version" "$root/active.txt"
-echo '安装完成。达芬奇 → 工作区 → 脚本 → Seed Audio Studio'
+# 先启用完整版本，再逐个替换脚本，旧菜单也可以启动新版程序。
+for entry in 'Seed Audio Studio.lua' 'ElevenLabs 电影配音.lua'; do
+  cp "$entry" "$scripts/.$entry.$$.tmp"
+  mv "$scripts/.$entry.$$.tmp" "$scripts/$entry"
+done
+echo '安装完成。在达芬奇「工作区 → 脚本」选择 Seed Audio Studio 或 ElevenLabs 电影配音。'

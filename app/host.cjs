@@ -19,6 +19,20 @@ async function restoreMarks(t,saved){
       else if(!Number.isInteger(old.in)&&!Number.isInteger(old.out))await t.ClearMarkInOut(kind);
     }
 }
+// 媒体箱按生成文件的完整路径复用，以便从历史结果回填同一个音频版本。
+async function importResult(pool,file){
+    let media;
+    const original=await pool.GetCurrentFolder(),root=await pool.GetRootFolder();
+    let bin;
+    for(const f of values(await root.GetSubFolderList()))if(await f.GetName()==='Seed Audio Studio'){bin=f;break;}
+    bin=bin||await pool.AddSubFolder(root,'Seed Audio Studio');ensure(bin&&await pool.SetCurrentFolder(bin),'无法建立结果素材箱');
+    try{
+      for(const f of values(await bin.GetClipList()))if(await f.GetClipProperty('File Path')===file){media=f;break;}
+      if(!media)media=values(await pool.ImportMedia([file]))[0];
+    }finally{if(original)await pool.SetCurrentFolder(original);}
+    ensure(media,'达芬奇无法导入这个 WAV');
+    return media;
+}
 class Host{
   constructor(resolve){this.resolve=resolve;}
   async ctx(){
@@ -79,16 +93,7 @@ class Host{
     }
     ensure(!entry.filled,'原回填片段已经移除或轨道被改名，请在达芬奇核对');
     const before=await t.GetCurrentTimecode(),marks=await t.GetMarkInOut();
-    let media;
-    const original=await pool.GetCurrentFolder(),root=await pool.GetRootFolder();
-    let bin;
-    for(const f of values(await root.GetSubFolderList()))if(await f.GetName()==='Seed Audio Studio'){bin=f;break;}
-    bin=bin||await pool.AddSubFolder(root,'Seed Audio Studio');ensure(bin&&await pool.SetCurrentFolder(bin),'无法建立结果素材箱');
-    try{
-      for(const f of values(await bin.GetClipList()))if(await f.GetClipProperty('File Path')===entry.file){media=f;break;}
-      if(!media)media=values(await pool.ImportMedia([entry.file]))[0];
-    }finally{if(original)await pool.SetCurrentFolder(original);}
-    ensure(media,'达芬奇无法导入这个 WAV');
+    const media=await importResult(pool,entry.file);
     await this.check(job.binding);
     if(!track){ensure(await t.AddTrack('audio','stereo'),'无法新建音轨');track=await t.GetTrackCount('audio');ensure(await t.SetTrackName('audio',track,name),'新音轨命名失败');}
     ensure(!await t.GetIsTrackLocked('audio',track),'结果音轨已锁定，请解锁后重试');
@@ -99,6 +104,16 @@ class Host{
     await sleep(180);
     if(await t.GetCurrentTimecode()!==before){const after=await this.capture();if(after.start===end&&after.timelineId===job.binding.timelineId)await t.SetCurrentTimecode(before);}
     return {track,start:actual,end,duplicate:false};
+  }
+  async fillEleven(job,entry){
+    // 此任务以按下回填时的播放头为准。素材导入可能耗时，先记住点击时所在的工程、时间线和帧。
+    const anchor=await this.capture('head');
+    const channels=require('./wave.cjs').inspect(entry.file).channels;
+    ensure(channels===1||channels===2,'配音回填只支持单声道或立体声 WAV');
+    const {p,t}=await this.check(anchor);
+    const media=await importResult(await p.GetMediaPool(),entry.file);
+    // 把最终复核、去重、选择空轨和写入放进同一个宿主调用，缩短用户同时编辑时的竞态窗口。
+    return t.SeedFillEleven(anchor,media,entry.file,channels);
   }
   async exportRange(binding,kind,dir,onProgress=()=>{},isolate=null){
     const page=await this.resolve.GetCurrentPage();

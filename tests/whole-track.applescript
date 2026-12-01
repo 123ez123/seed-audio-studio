@@ -1,4 +1,4 @@
-tell application "System Events" to tell (first application process whose name is "Electron" and name of windows contains "Seed Audio Studio")
+tell application "System Events" to tell (first application process whose name is "Electron" and name of windows contains "达芬奇声音工作室")
  set frontmost to true
  set xs to entire contents of window 1
  repeat with e in xs
