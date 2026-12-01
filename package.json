@@ -1,0 +1,13 @@
+{
+  "name": "seed-audio-studio",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:ui": "node tests/ui-check.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

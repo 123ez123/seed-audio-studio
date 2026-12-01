@@ -1,0 +1,31 @@
+name: Validate plugin
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Check installation and upgrade against an isolated host layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'seed-user'
+          $env:ProgramFiles = Join-Path $env:RUNNER_TEMP 'seed-programs'
+          $runtime = Join-Path $env:ProgramFiles 'Blackmagic Design/DaVinci Resolve/Electron.exe'
+          New-Item (Split-Path $runtime) -ItemType Directory -Force | Out-Null
+          New-Item $runtime -ItemType File | Out-Null
+          1..2 | ForEach-Object {
+            cmd.exe /d /c 'Install-Windows.cmd < NUL'
+            if ($LASTEXITCODE -ne 0) { throw 'Installer failed' }
+          }
+          $root = Join-Path $env:APPDATA 'Seed Audio Studio'
+          $release = [IO.File]::ReadAllText((Join-Path $root 'active.txt'))
+          $entry = Join-Path $env:APPDATA 'Blackmagic Design/DaVinci Resolve/Support/Fusion/Scripts/Utility/Seed Audio Studio.lua'
+          if ((Get-FileHash $entry).Hash -ne (Get-FileHash 'Seed Audio Studio.lua').Hash) { throw 'Menu script mismatch' }
+          if ((Get-FileHash "$root/$release/main.cjs").Hash -ne (Get-FileHash 'app/main.cjs').Hash) { throw 'Runtime mismatch' }

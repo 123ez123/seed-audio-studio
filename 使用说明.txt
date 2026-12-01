@@ -1,0 +1,10 @@
+Seed Audio Studio 0.2.0
+完整解压安装包。Mac 双击 Install-Mac.command，Windows 双击 Install-Windows.cmd。
+打开 DaVinci Resolve Studio 的「工作区 → 脚本 → Seed Audio Studio」。如果菜单未刷新，保存工程后重新打开达芬奇。
+
+顶部六个图标切换任务。悬停或按 Tab 会显示中文说明。时间线栏可绑定播放头、选中片段或入点与出点。
+导入文件可选择本机素材。点「时间线抓取」，选轨道，再选播放头下的片段或整条轨道，勾选所需素材即可抓取。
+在设置中运行「本机回填测试」，右侧可试听两条测试音。再点击回填箭头，声音会落到时间线的独立音轨。
+真实生成需要在齿轮里保存自己的 BytePlus ModelArk 密钥。视频任务还需在「视频存储」设置亚太（柔佛）TOS 私有桶及 AK/SK。选视频只会导入，点生成才上传、请求模型并按账号计费。
+视频读取地址 4 小时后过期。要清理桶内的源视频，可给 seed-audio-studio/ 前缀设置生命周期规则。结果下载中断可单独重取。云端提交后停止本机等待，请到控制台核对账单。
+卸载可移除用户 Resolve 的 Fusion/Scripts/Utility 下 Seed Audio Studio.lua。插件设置可移除保存的密钥。详细操作和验证范围见随包 README.md。

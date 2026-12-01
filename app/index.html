@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#28282e">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src seed-media:; connect-src seed-media:; base-uri 'none'; form-action 'none'">
+  <title>Seed Audio Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="ui.js"></script><script defer src="sources.js"></script>
+</head>
+<body>
+  <a class="skip" href="#editor">跳到当前任务</a>
+  <header class="toolbar">
+    <div class="identity"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-13 3 5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><strong translate="no">Seed Audio Studio</strong></div>
+    <nav id="modes" aria-label="声音任务"></nav>
+    <button id="settings" data-icon="settings" title="连接与设置"></button>
+  </header>
+  <section class="anchor" aria-label="时间线定位">
+    <span class="timelineSymbol" aria-hidden="true">▤</span>
+    <b id="timeline">读取时间线…</b><span id="position">等待定位</span>
+    <div class="tools" role="group" aria-label="回填位置">
+      <button data-bind="head" data-icon="head" title="绑定播放头"></button>
+      <button data-bind="clip" data-icon="clip" title="绑定选中片段"></button>
+      <button data-bind="range" data-icon="range" title="绑定入点与出点"></button>
+    </div>
+  </section>
+  <main>
+    <section class="workspace" id="editor" tabindex="-1" aria-labelledby="title">
+      <div class="paneHead"><h1 id="title">台词配音</h1><span class="model">Seed Audio 1.5</span></div>
+      <div class="editorBody">
+        <section id="videoBox" hidden>
+          <h2>视频素材</h2>
+          <div class="sourceActions">
+            <button id="localVideo" data-icon="file" title="从电脑导入视频">导入视频</button>
+            <button id="timelineVideo" data-icon="clip" title="从时间线抓取视频">时间线抓取</button>
+            <button data-action="exportVideo" data-icon="range" title="将绑定范围导出为参考视频"></button>
+          </div>
+          <div id="exported" class="asset" hidden><span id="exportName"></span><button id="revealExport" data-icon="folder" title="查看参考视频"></button><button id="removeVideo" data-icon="close" title="移除当前视频"></button></div>
+        </section>
+        <section id="sourceBox" hidden>
+          <h2 id="sourceLabel">参考素材</h2><div id="assets"></div>
+          <div class="sourceActions"><button data-action="pick" data-icon="file" title="从电脑导入参考素材">导入文件</button><button id="timelineAudio" data-icon="clip" title="从时间线抓取声音">时间线抓取</button></div>
+          <details class="extraSources"><summary>其他取材方式</summary><div class="sourceActions"><button data-action="pool" data-icon="pool" title="从达芬奇媒体池选取"></button><button data-action="exportAudio" data-icon="range" title="提取绑定范围的混合声音"></button></div></details>
+        </section>
+        <section id="promptBox"><label for="prompt" id="promptLabel">台词与表演</label><textarea id="prompt" name="prompt" rows="5"></textarea></section>
+        <section id="langBox" hidden><label for="lang">翻译成</label><select name="language" id="lang"></select></section>
+        <label class="check" id="subsBox"><input id="subs" type="checkbox" name="subtitles">同时保存字幕</label>
+      </div>
+      <div class="submit"><small id="cost">提交给 BytePlus，按账号计费</small><button id="generate" class="primary" data-icon="spark"><span id="generateLabel">生成</span></button></div>
+    </section>
+    <aside aria-labelledby="resultsTitle">
+      <div class="paneHead"><h2 id="resultsTitle">生成结果</h2><button id="folder" data-icon="folder" title="打开结果目录"></button></div>
+      <div id="history"></div><audio id="player" aria-label="试听所选音轨" controls hidden></audio>
+    </aside>
+  </main>
+  <footer><span id="lamp"></span><output id="feedback" role="status" aria-live="polite">就绪</output><button id="stop" hidden data-icon="stop" title="停止本机等待"></button></footer>
+  <dialog id="dialog" aria-labelledby="settingsTitle">
+    <form method="dialog" class="dialogTitle"><h2 id="settingsTitle">连接与设置</h2><button data-icon="close" title="关闭设置"></button></form>
+    <section><label for="key">ModelArk API Key <small>新加坡</small></label><input type="password" autocomplete="off" name="modelKey" spellcheck="false" id="key" placeholder="粘贴 API Key…">
+      <div class="keyActions"><button id="saveKey">保存密钥</button><small id="keyStatus"></small><button id="forgetKey" data-icon="trash" title="移除此插件保存的密钥"></button></div></section>
+    <details id="storagePanel"><summary>视频存储 <small id="storageStatus"></small></summary>
+      <p class="hint">使用自己的亚太（柔佛）TOS 私有桶。点击生成时，插件会上传所选视频供模型读取。可在桶内为 seed-audio-studio/ 设置自动清理。</p>
+      <label for="bucket">桶名称</label><input id="bucket" name="bucket" spellcheck="false" autocomplete="off" placeholder="例如 studio-media…">
+      <label for="access">Access Key ID</label><input id="access" name="accessKey" spellcheck="false" autocomplete="off">
+      <label for="secret">Secret Access Key</label><input id="secret" name="storageSecret" type="password" autocomplete="off">
+      <div class="keyActions"><button id="saveStorage">保存存储配置</button><button id="clearStorage" data-icon="trash" title="移除此插件的视频存储配置"></button></div>
+    </details>
+    <div class="testRow"><div><b>本机回填测试</b><small>用两条测试音检查轨道和剪点</small></div><button id="demo" data-icon="play" title="运行本机双轨测试 · 免费"></button></div>
+    <p class="dialogMsg" id="dialogMsg" role="status"></p>
+  </dialog>
+  <dialog id="captureDialog" aria-labelledby="grabTitle">
+    <form method="dialog" class="dialogTitle"><h2 id="grabTitle">从时间线抓取</h2><button data-icon="close" title="关闭抓取窗口"></button></form>
+    <div class="captureControls"><label>取材轨道<select name="track" id="trackSelect"></select></label><label>范围<select name="scope" id="grabScope"><option value="head">播放头所在片段</option><option value="track">整条轨道</option></select></label><button id="scan" data-icon="recover" title="重新读取当前播放头和轨道"></button></div>
+    <div id="candidates"></div><div class="grabActions"><button id="runGrab" class="primary" data-icon="clip">抓取所选</button><button id="stopGrab" data-icon="stop" title="当前片段完成后停止批量抓取" hidden></button><small id="grabStatus" role="status"></small></div>
+    <div id="captureErrors" role="status"></div><div id="capturedList"></div>
+  </dialog>
+  <div id="iconTip" role="tooltip" popover="manual"></div>
+</body></html>
