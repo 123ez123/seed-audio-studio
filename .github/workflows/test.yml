@@ -15,8 +15,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'seed-user'
-          $env:ProgramFiles = Join-Path $env:RUNNER_TEMP 'seed-programs'
+          # 此临时 Windows runner 用真实的系统默认路径，子进程会重新读取 ProgramFiles。
           $runtime = Join-Path $env:ProgramFiles 'Blackmagic Design/DaVinci Resolve/Electron.exe'
           New-Item (Split-Path $runtime) -ItemType Directory -Force | Out-Null
           New-Item $runtime -ItemType File | Out-Null
