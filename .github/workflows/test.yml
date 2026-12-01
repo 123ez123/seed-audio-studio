@@ -26,5 +26,6 @@ jobs:
           $root = Join-Path $env:APPDATA 'Seed Audio Studio'
           $release = [IO.File]::ReadAllText((Join-Path $root 'active.txt'))
           $entry = Join-Path $env:APPDATA 'Blackmagic Design/DaVinci Resolve/Support/Fusion/Scripts/Utility/Seed Audio Studio.lua'
-          if ((Get-FileHash $entry).Hash -ne (Get-FileHash 'Seed Audio Studio.lua').Hash) { throw 'Menu script mismatch' }
-          if ((Get-FileHash "$root/$release/main.cjs").Hash -ne (Get-FileHash 'app/main.cjs').Hash) { throw 'Runtime mismatch' }
+          function Bytes($p) { return [Convert]::ToBase64String([IO.File]::ReadAllBytes([IO.Path]::GetFullPath($p))) }
+          if ((Bytes $entry) -ne (Bytes 'Seed Audio Studio.lua')) { throw 'Menu script mismatch' }
+          if ((Bytes "$root/$release/main.cjs") -ne (Bytes 'app/main.cjs')) { throw 'Runtime mismatch' }

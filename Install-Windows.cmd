@@ -14,8 +14,14 @@ try {
   if($running.Path){$installRoot=Split-Path $running.Path}
   $exe=Get-ChildItem -LiteralPath $installRoot -Recurse -Filter Electron.exe -File | Select-Object -First 1
   if(!$exe){throw 'Start DaVinci Resolve Studio and run the installer again.'}
+  function FileDigest([string]$file) {
+    $sha=[Security.Cryptography.SHA256]::Create()
+    $stream=[IO.File]::OpenRead($file)
+    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose(); $sha.Dispose() }
+  }
   $manifest=Join-Path $src 'checksums.sha256'
-  $version='release-'+(Get-FileHash $manifest).Hash.Substring(0,16).ToLower()
+  $version='release-'+(FileDigest $manifest).Substring(0,16).ToLower()
   $root=Join-Path $env:APPDATA 'Seed Audio Studio'
   $target=Join-Path $root $version
   $stage=Join-Path $root ('.stage-'+[guid]::NewGuid())
@@ -27,13 +33,13 @@ try {
     $hash=$Matches[1]; $rel=$Matches[2]
     if($rel.Contains('..')){throw 'Invalid path'}
     $file=Join-Path $src $rel
-    if((Get-FileHash -LiteralPath $file).Hash -ne $hash){throw "Package verification failed: $rel"}
+    if((FileDigest $file) -ne $hash){throw "Package verification failed: $rel"}
     if($rel.StartsWith('app/')){
       $dst=Join-Path $stage $rel.Substring(4)
       [IO.Directory]::CreateDirectory((Split-Path $dst)) | Out-Null
       [IO.File]::Copy($file,$dst)
       if(Test-Path -LiteralPath $target){
-        if((Get-FileHash -LiteralPath (Join-Path $target $rel.Substring(4))).Hash -ne $hash){throw 'Installed copy damaged'}
+        if((FileDigest (Join-Path $target $rel.Substring(4))) -ne $hash){throw 'Installed copy damaged'}
       }
     }
   }

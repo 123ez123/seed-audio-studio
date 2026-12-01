@@ -1,4 +1,4 @@
-Seed Audio Studio 0.2.0
+Seed Audio Studio 0.2.1
 完整解压安装包。Mac 双击 Install-Mac.command，Windows 双击 Install-Windows.cmd。
 打开 DaVinci Resolve Studio 的「工作区 → 脚本 → Seed Audio Studio」。如果菜单未刷新，保存工程后重新打开达芬奇。
 
