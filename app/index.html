@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#28282e">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src seed-media:; connect-src seed-media:; base-uri 'none'; form-action 'none'">
-  <title>Seed Audio Studio</title>
+  <title>达芬奇声音工作室</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="ui.js"></script><script defer src="sources.js"></script>
+  <link rel="stylesheet" href="eleven.css">
+  <link rel="stylesheet" href="results.css">
+  <script defer src="result-player.js"></script><script defer src="results-ui.js"></script><script defer src="ui.js"></script><script defer src="sources.js"></script>
+  <script defer src="eleven-tags.js"></script><script defer src="eleven-ui.js"></script><script defer src="key-settings.js"></script>
 </head>
 <body>
   <a class="skip" href="#editor">跳到当前任务</a>
   <header class="toolbar">
-    <div class="identity"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-13 3 5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><strong translate="no">Seed Audio Studio</strong></div>
+    <div class="identity"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 4-13 3 5h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><strong translate="no">声音工作室</strong></div>
     <nav id="modes" aria-label="声音任务"></nav>
     <button id="settings" data-icon="settings" title="连接与设置"></button>
   </header>
@@ -29,6 +32,7 @@
     <section class="workspace" id="editor" tabindex="-1" aria-labelledby="title">
       <div class="paneHead"><h1 id="title">台词配音</h1><span class="model">Seed Audio 1.5</span></div>
       <div class="editorBody">
+        <div id="elevenPanel" hidden></div>
         <section id="videoBox" hidden>
           <h2>视频素材</h2>
           <div class="sourceActions">
@@ -47,24 +51,33 @@
         <section id="langBox" hidden><label for="lang">翻译成</label><select name="language" id="lang"></select></section>
         <label class="check" id="subsBox"><input id="subs" type="checkbox" name="subtitles">同时保存字幕</label>
       </div>
+      <div id="taskProgress" hidden></div>
       <div class="submit"><small id="cost">提交给 BytePlus，按账号计费</small><button id="generate" class="primary" data-icon="spark"><span id="generateLabel">生成</span></button></div>
     </section>
     <aside aria-labelledby="resultsTitle">
       <div class="paneHead"><h2 id="resultsTitle">生成结果</h2><button id="folder" data-icon="folder" title="打开结果目录"></button></div>
-      <div id="history"></div><audio id="player" aria-label="试听所选音轨" controls hidden></audio>
+      <div id="history"></div>
+      <section id="audition" aria-label="版本试听" hidden>
+        <div class="audition-head"><span id="auditionName"></span><small id="auditionVersion"></small></div>
+        <div class="audition-controls"><button id="auditionToggle" type="button" aria-label="播放"></button><span id="auditionTime"></span><button id="auditionMute" type="button" title="静音" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/></svg></button></div>
+        <input id="auditionSeek" type="range" min="0" max="1" step="0.05" value="0" aria-label="试听进度">
+        <small id="auditionStatus" role="status"></small>
+      </section>
+      <audio id="player" preload="metadata" hidden></audio>
     </aside>
   </main>
-  <footer><span id="lamp"></span><output id="feedback" role="status" aria-live="polite">就绪</output><button id="stop" hidden data-icon="stop" title="停止本机等待"></button></footer>
+  <footer><span id="lamp" aria-hidden="true"></span><output id="feedback" role="status" aria-live="polite">就绪</output><button type="button" id="viewResult" hidden>查看这次结果</button><button id="stop" hidden data-icon="stop" title="停止本机等待"></button></footer>
   <dialog id="dialog" aria-labelledby="settingsTitle">
     <form method="dialog" class="dialogTitle"><h2 id="settingsTitle">连接与设置</h2><button data-icon="close" title="关闭设置"></button></form>
-    <section><label for="key">ModelArk API Key <small>新加坡</small></label><input type="password" autocomplete="off" name="modelKey" spellcheck="false" id="key" placeholder="粘贴 API Key…">
-      <div class="keyActions"><button id="saveKey">保存密钥</button><small id="keyStatus"></small><button id="forgetKey" data-icon="trash" title="移除此插件保存的密钥"></button></div></section>
+    <div id="accountKeys"></div>
+    <div id="elevenSettings"></div>
     <details id="storagePanel"><summary>视频存储 <small id="storageStatus"></small></summary>
       <p class="hint">使用自己的亚太（柔佛）TOS 私有桶。点击生成时，插件会上传所选视频供模型读取。可在桶内为 seed-audio-studio/ 设置自动清理。</p>
       <label for="bucket">桶名称</label><input id="bucket" name="bucket" spellcheck="false" autocomplete="off" placeholder="例如 studio-media…">
       <label for="access">Access Key ID</label><input id="access" name="accessKey" spellcheck="false" autocomplete="off">
       <label for="secret">Secret Access Key</label><input id="secret" name="storageSecret" type="password" autocomplete="off">
       <div class="keyActions"><button id="saveStorage">保存存储配置</button><button id="clearStorage" data-icon="trash" title="移除此插件的视频存储配置"></button></div>
+      <output id="storageReport" class="fieldReport" aria-live="polite"></output>
     </details>
     <div class="testRow"><div><b>本机回填测试</b><small>用两条测试音检查轨道和剪点</small></div><button id="demo" data-icon="play" title="运行本机双轨测试 · 免费"></button></div>
     <p class="dialogMsg" id="dialogMsg" role="status"></p>

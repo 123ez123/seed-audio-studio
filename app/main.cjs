@@ -8,12 +8,16 @@ const url=pathToFileURL(path.join(__dirname,'index.html')).href,media=new Map();
 let window,client,jobs,binding,connection='';const exportsById=new Map();
 const bridgeArg=process.argv.find(x=>x.startsWith('--seed-bridge='))?.slice(14);
 function stopSpare(){if(bridgeArg&&path.dirname(path.resolve(bridgeArg))===path.join(dir,'ipc'))fs.writeFileSync(path.join(bridgeArg,'stop'),'');}
-if(!app.requestSingleInstanceLock()){stopSpare();app.quit();}
+function entryFrom(args){const flag=args.find(a=>/^--studio-entry=(seed|eleven)$/.test(a));return flag?.split('=')[1];}
+const initialEntry=entryFrom(process.argv);let entrySerial=0,menuEntry=null;
+function requestEntry(entry){if(entry==='eleven'||entry==='seed')menuEntry={entry,serial:++entrySerial};}
+requestEntry(initialEntry);
+if(!app.requestSingleInstanceLock({entry:initialEntry||''})){stopSpare();app.quit();}
 else{
-app.on('second-instance',()=>{if(window){window.restore();window.show();window.focus();}});
+app.on('second-instance',(_event,args,_cwd,data)=>{requestEntry(data?.entry||entryFrom(args));if(window){window.restore();window.show();window.focus();}});
 app.whenReady().then(async()=>{
   if(bridgeArg&&path.dirname(fs.realpathSync(bridgeArg))===path.join(dir,'ipc')){
-    client=new LuaClient(bridgeArg,{onFailure:()=>{connection='连接已中断，请从达芬奇脚本菜单重开';}});
+    client=new LuaClient(bridgeArg,{onFailure:()=>{connection='达芬奇连接已中断，请关闭插件后从脚本菜单重新打开';binding=null;}});
   }else connection='请从达芬奇工作区的脚本菜单启动';
   jobs=new Jobs(dir,path.join(app.getPath('videos'),'Seed Audio Studio'),safeStorage,client?new Host(client.root):null);
   protocol.handle('seed-media',req=>{
@@ -30,6 +34,12 @@ app.whenReady().then(async()=>{
     if(kind==='image')Object.assign(a,nativeImage.createFromPath(file).getSize());
     jobs.assets.set(id,a);return {id,name:path.basename(file),url:mediaURL(file),needsDecode:ext==='.mp3',duration:a.duration};
   }
+  const eleven=new (require('./eleven-prefs.cjs').ElevenPrefs)(dir,jobs);
+  const connections=require('./connections.cjs');
+  const keyStatus=new (require('./key-status.cjs').KeyStatus)({
+    seed:{read:()=>fs.existsSync(jobs.keyFile())?jobs.unpack(JSON.parse(fs.readFileSync(jobs.keyFile(),'utf8'))):'',save:key=>jobs.setKey(key),forget:()=>fs.rmSync(jobs.keyFile(),{force:true})},
+    eleven:{read:()=>eleven.key(),save:key=>eleven.setKey(key),forget:()=>eleven.forgetKey()}
+  },connections.verifyConnection);
   const storage=new (require('./storage.cjs').VideoStorage)(dir,jobs);
   const captures=new (require('./captures.cjs').Captures)(dir,jobs);
   function videoAsset(file,name,anchor){
@@ -44,12 +54,19 @@ app.whenReady().then(async()=>{
       if(p.bind!==false)binding=r.binding;return {...a,name:r.name};
     },
     pickVideo:async()=>{const d=await dialog.showOpenDialog(window,{title:'从电脑选择视频',properties:['openFile'],filters:[{name:'视频',extensions:['mp4','mov']}]});return d.canceled?null:videoAsset(d.filePaths[0],null,binding);},
-    state:()=>({...jobs.state(),binding,connection,hasStorage:storage.configured(),capturing:captures.active}),
+    state:()=>({...jobs.state(),binding,connection:connection||(client&&!client.hostAvailable()?'达芬奇未响应，请检查达芬奇是否仍在运行':''),menuEntry,keyChecks:keyStatus.results,hasStorage:storage.configured(),eleven:eleven.state(),capturing:captures.active}),
     capture:async p=>{ensure(jobs.host,'请从达芬奇打开');ensure(['head','clip','range'].includes(p.kind),'定位类型无效');binding=null;binding=await jobs.host.capture(p.kind);return binding;},
     pick:async p=>{const kind=p.kind==='image'?'image':'audio';const r=await dialog.showOpenDialog(window,{title:kind==='image'?'角色参考图':'参考音频',properties:p.multi?['openFile','multiSelections']:['openFile'],filters:[{name:kind,extensions:kind==='image'?['png','jpg','jpeg']:['wav','mp3']}]});return r.canceled?[]:r.filePaths.map(f=>asset(f,kind));},
     pool:async p=>{ensure(jobs.host,'达芬奇未连接');return (await jobs.host.selectedFiles()).map(f=>asset(f,p.kind));},
     metadata:p=>{const a=jobs.assets.get(p.id);ensure(a?.mime==='audio/mpeg'&&p.duration>0&&[1,2].includes(p.channels),'MP3 需要可解码的单声道或立体声');Object.assign(a,{duration:p.duration,channels:p.channels});},
-    saveKey:p=>jobs.setKey(p.key),forgetKey:()=>{ensure(!jobs.busy,'请等任务结束');fs.rmSync(jobs.keyFile(),{force:true});},
+    verifyKey:p=>{ensure(!jobs.busy,'请等当前任务结束');return keyStatus.check(p.provider,p.key);},
+    openKeyPage:p=>shell.openExternal(connections.getKeyPage(p.provider)),
+    saveKey:p=>{ensure(!jobs.busy,'请等任务结束');keyStatus.save('seed',p.key);},forgetKey:()=>{ensure(!jobs.busy,'请等任务结束');keyStatus.forget('seed');},
+    saveElevenKey:p=>{ensure(!jobs.busy,'请等当前任务结束');keyStatus.save('eleven',p.key);},
+    forgetElevenKey:()=>{ensure(!jobs.busy,'请等当前任务结束');keyStatus.forget('eleven');},
+    saveElevenVoice:p=>eleven.saveVoice(p),removeElevenVoice:p=>eleven.removeVoice(p.id),
+    listElevenVoices:()=>require('./eleven.cjs').listVoices(eleven.key()),
+    generateEleven:p=>jobs.startEleven(p,eleven),
     saveStorage:p=>{ensure(!jobs.busy,'请等任务结束');storage.save(p);},
     forgetStorage:()=>{ensure(!jobs.busy,'请等任务结束');storage.clear();},
     generate:p=>jobs.start(p,binding,false,['video','translate'].includes(p.mode)?()=>storage.prepare(exportsById.get(p.videoId)):null),demo:()=>jobs.start({},binding,true),cancel:()=>jobs.cancel(),recover:p=>jobs.recover(p.id),fill:p=>jobs.fill(p.id),
@@ -58,15 +75,15 @@ app.whenReady().then(async()=>{
     revealExport:p=>{const exp=exportsById.get(p.id);ensure(exp,'请先导出参考视频');shell.showItemInFolder(exp.file);},
     exportRange:async p=>jobs.lock('导出时间线参考',async()=>{
       ensure(binding&&jobs.host,'请先绑定时间线范围');const kind=p.kind==='video'?'video':'audio';
-      const file=await jobs.host.exportRange(binding,kind,path.join(jobs.output,'参考',crypto.randomUUID()),pct=>{jobs.phase='导出参考'+(typeof pct==='number'?' '+pct+'%':'');});
+      const file=await jobs.host.exportRange(binding,kind,path.join(jobs.output,'参考',crypto.randomUUID()),pct=>jobs.setPhase('导出时间线参考',typeof pct==='number'?pct/100:null));
       if(kind==='audio')return asset(file,'audio');return videoAsset(file,null,{...binding});
     })
   };
   ipcMain.handle('studio',async(e,m,p={})=>{
     if(e.sender!==window.webContents||e.senderFrame!==e.sender.mainFrame||e.senderFrame.url!==url||!Object.hasOwn(handlers,m))return {ok:false,error:'请求来源无效'};
-    try{return {ok:true,value:await handlers[m](p||{})};}catch(err){return {ok:false,error:String(err.message).slice(0,350)};}
+    try{return {ok:true,value:await handlers[m](p||{})};}catch(err){return {ok:false,error:String(err.message).slice(0,350),jobId:err.jobId};}
   });
-  window=new BrowserWindow({title:'Seed Audio Studio',width:820,height:690,minWidth:620,minHeight:535,backgroundColor:'#28282e',autoHideMenuBar:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}});
+  window=new BrowserWindow({title:'达芬奇声音工作室',width:820,height:690,minWidth:620,minHeight:535,backgroundColor:'#28282e',autoHideMenuBar:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.cjs')}});
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());
   window.webContents.session.setPermissionRequestHandler((wc,perm,cb)=>cb(false));
   window.on('close',e=>{if(jobs.busy){e.preventDefault();dialog.showMessageBox(window,{message:'任务进行中',detail:'请等待本次操作结束，或先停止云端等待。',buttons:['知道了']});}});

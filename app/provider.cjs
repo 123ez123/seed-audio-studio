@@ -19,6 +19,7 @@ function build(input, assets) {
   const content = [];
   if (mode !== 'translate') {
     ensure(typeof prompt === 'string' && prompt.trim(), mode === 'stems' ? '请描述需要拆出的声音' : '请填写台词与表演说明');
+    if (mode==='voice' || mode==='video') ensure(!/【待选音色 · [^】]*】/u.test(prompt),'台词里有尚未指定的样音，请重新选择角色声音');
     content.push({type:'text',text:prompt.trim()});
   }
   ensure(Array.isArray(refs) && refs.length <= 6, '最多支持六个参考音色');

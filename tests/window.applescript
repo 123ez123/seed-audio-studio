@@ -1,12 +1,12 @@
 on run argv
  set targetName to item 1 of argv
  tell application "System Events"
-   set proc to first application process whose name is "Electron" and name of windows contains "Seed Audio Studio"
+   set proc to first application process whose name is "Electron" and name of windows contains "达芬奇声音工作室"
    tell proc
      try
        set value of attribute "AXManualAccessibility" to true
      end try
-     set elements to entire contents of window "Seed Audio Studio"
+     set elements to entire contents of window "达芬奇声音工作室"
      set found to {}
      repeat with e in elements
        try

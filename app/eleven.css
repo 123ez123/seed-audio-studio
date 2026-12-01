@@ -1,0 +1,57 @@
+#elevenPanel {display:flex;flex-direction:column;gap:16px;min-width:0}
+#elevenPanel button,#elevenSettings button{font-size:12px}
+.el-role-row,.el-label-row,.el-account,.el-form-actions,.el-saved-row,.el-groups,.el-chips,.el-icon-palette{display:flex;align-items:center;gap:6px}
+.el-role-row{align-items:flex-end}.el-field{flex:1;min-width:0}.el-field select{height:34px}
+#el-manage{height:34px;width:34px;background:var(--well);border:1px solid var(--line);flex:none}
+#el-add-voice{justify-content:flex-start;width:100%;min-height:34px;padding:4px 9px;color:var(--text);border:1px solid var(--line);background:var(--well)}
+#el-add-voice:hover,#el-manage:hover{background:var(--chrome);border-color:var(--muted)}
+.el-label-row{justify-content:space-between;min-height:22px;margin-bottom:4px}
+#elevenPanel .el-label-row>h2,#elevenPanel .el-label-row>label{margin:0}
+#el-script{font-size:14px;min-height:102px;line-height:1.65;padding:10px}
+.el-cues{min-width:0}.el-chips,.el-groups,.el-icon-palette{flex-wrap:wrap}
+#elevenPanel .el-tag{min-height:29px;padding:3px 9px;gap:5px;background:var(--chrome);border:1px solid var(--edge);color:var(--text)}
+#elevenPanel .el-tag:hover,#elevenPanel .el-tag:focus-visible{background:var(--well);border-color:var(--muted)}
+#elevenPanel .el-tag:active{border-color:var(--active)}
+.el-expression{font:13px/1 "Apple Color Emoji","Segoe UI Emoji",sans-serif}
+#elevenPanel .el-link{min-height:25px;color:var(--text);padding:2px 3px;font-size:12px}
+#el-library{padding:10px 0 0}
+#el-library input[type=search]{padding:6px 9px}
+.el-groups{gap:2px;margin:6px 0}
+.el-groups button{min-height:26px;min-width:34px;padding:0 5px}
+.el-groups button[aria-pressed=true]{color:var(--text);background:var(--chrome);border-color:var(--line)}
+#el-matches{max-height:175px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#el-groups[hidden]+#el-matches{margin-top:6px}
+#el-controls{border-top:1px solid var(--edge);padding-top:4px}
+#el-controls summary,#el-preferences summary{font-weight:550;color:var(--muted)}
+.el-select-grid,.el-name-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.el-select-grid label,.el-name-grid label{min-width:0}
+.el-select-grid select,.el-name-grid input{margin-top:4px}
+.el-range{margin:5px 0 11px}
+#elevenPanel input[type=range]{display:block;appearance:auto;width:100%;height:20px;padding:0;margin:0;background:transparent;border:0;accent-color:var(--active);cursor:pointer}
+.el-range-ends{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+.el-range output,#el-count{color:var(--muted);font-size:11px}
+#el-count.el-error{color:#f3b792}
+#el-preferences{border-top:1px solid var(--edge);padding:7px 0}
+#el-preferences>summary small{margin-left:8px;font-weight:400}
+.el-key-section{margin:8px 0 14px}
+#el-preferences h3{font-size:12px;margin:8px 0 5px}
+.el-account{margin:8px 0;flex-wrap:wrap}.el-account select{flex:1 1 150px;min-width:0}
+#el-cloud,#el-save-voice,#el-clear-form{background:var(--chrome);border:1px solid var(--line);padding:1px 9px}
+#el-cloud:hover:enabled,#el-save-voice:hover:enabled,#el-clear-form:hover:enabled{border-color:var(--muted);color:var(--text)}
+.el-form{border-top:1px solid var(--edge);padding:9px 0 3px}
+.el-name-grid{grid-template-columns:minmax(0,1fr) minmax(58px,22%);margin:8px 0 0}
+.el-icon-palette{margin:3px 0 9px;gap:2px}.el-icon-palette button{background:var(--well);padding:2px;min-width:31px;font-size:15px}
+.el-icon-palette button:hover:enabled{border-color:var(--muted)}
+.el-icon-palette button[aria-pressed=true]{position:relative;border-color:var(--active);background:var(--chrome)}
+.el-icon-palette button[aria-pressed=true]::after{content:"";position:absolute;right:2px;bottom:3px;width:6px;height:3px;border:solid var(--active);border-width:0 0 1.5px 1.5px;transform:rotate(-45deg)}
+#elevenSettings .el-note{display:block;margin:4px 0;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#elevenSettings .el-note:empty{display:none}
+#elevenSettings .el-note[data-error=true]{color:var(--error,#f0b791)}
+#elevenSettings input[aria-invalid=true]{border-color:var(--error,#f0b791)}
+#el-saved-list{max-height:130px;overflow:auto}
+.el-saved-row{border-bottom:1px solid var(--edge);padding:2px 0;justify-content:space-between}
+.el-edit-voice{display:block;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+@media (max-width:700px){#elevenPanel{gap:12px}#elevenPanel .el-tag{padding:2px 6px;gap:3px}.el-chips{gap:4px}}
+#el-custom{max-width:100%;text-align:left;overflow-wrap:anywhere}
+
+#history .takeText{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
