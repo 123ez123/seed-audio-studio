@@ -15,6 +15,27 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:ui
+  macos-installer:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check installation and upgrade against an isolated host layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          # CI 主机没有 Resolve；构造窗口组件的路径，只验证安装器的复制和升级。
+          exe='/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Applications/.hidden/Electron.app/Contents/MacOS/Electron'
+          sudo mkdir -p "$(dirname "$exe")"
+          sudo touch "$exe"
+          sudo chmod +x "$exe"
+          bash Install-Mac.command
+          bash Install-Mac.command
+          root="$HOME/Library/Application Support/Seed Audio Studio"
+          version="$(cat "$root/active.txt")"
+          scripts="$HOME/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility"
+          cmp 'Seed Audio Studio.lua' "$scripts/Seed Audio Studio.lua"
+          cmp 'ElevenLabs 电影配音.lua' "$scripts/ElevenLabs 电影配音.lua"
+          cmp 'app/main.cjs' "$root/$version/main.cjs"
   windows-installer:
     runs-on: windows-latest
     steps:

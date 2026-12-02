@@ -13,7 +13,9 @@ function name(value) {
 }
 function decodePublicDnsReply(value, host, type) {
     const expected = name(host);
-    if (!value || typeof value !== 'object' || Array.isArray(value) || value.Status !== 0 || value.TC === true || !Array.isArray(value.Question) || value.Question.length !== 1 || name(value.Question[0]?.name) !== expected || value.Question[0]?.type !== type)
+    // 阿里 DNS 的单条问题是对象，Cloudflare 用数组；两种表示都必须恰好匹配一次原查询。
+    const questions = Array.isArray(value?.Question) ? value.Question : [value?.Question];
+    if (!value || typeof value !== 'object' || Array.isArray(value) || value.Status !== 0 || value.TC === true || questions.length !== 1 || name(questions[0]?.name) !== expected || questions[0]?.type !== type)
         throw Error('公共 DNS 响应无效');
     const records = value.Answer ?? [];
     if (!Array.isArray(records) || records.some((record) => !record || typeof record !== 'object' || !Number.isInteger(record.type)))

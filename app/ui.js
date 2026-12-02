@@ -27,7 +27,12 @@ const names=new Intl.DisplayNames(['zh-CN'],{type:'language'});
 languages.forEach(code=>{const opt=el('option','',names.of(code));opt.value=code;$('#lang').append(opt);});
 let exported=null;
 const drafts=Object.fromEntries(Object.keys(modes).map(m=>[m,{prompt:'',language:'zh',subtitles:false,assets:[]}]));
-let mode='text',state={},working=false,polling=false,message='就绪',warning=false;
+const seedSites={
+ cn:{label:'火山方舟 · 北京',provider:'seed-cn',bucket:'华北（北京）',region:'cn-beijing'},
+ sg:{label:'BytePlus · 新加坡',provider:'seed',bucket:'亚太（柔佛）',region:'ap-southeast-1'}
+};
+let mode='text',state={seedSite:'cn'},working=false,message='就绪',warning=false;
+let stateReady=false,pendingRefresh=null,refreshVersion=0,pendingSeedSite='';
 let toastTimer, lastResult=null, storageBusy=false;
 function feedback(txt,warn=false,{quiet=false}={}){
  if(!txt)return;
@@ -71,9 +76,9 @@ async function jobCompletion(id,providerMode){
 }
 $('#viewResult').onclick=()=>action(async()=>{
  const target=lastResult;if(!target)return;
- const latest=await rpc('state');
- if(!latest.jobs?.some(j=>j.id===target.id))throw Error('找不到这次结果，请检查当前安装的任务记录。');
- state=latest;switchMode(target.mode);
+ await refresh(true);
+ if(!state.jobs?.some(j=>j.id===target.id))throw Error('找不到这次结果，请检查当前安装的任务记录。');
+ switchMode(target.mode);
  window.resultsUI.reveal(target.id);
 });
 function remember(){Object.assign(drafts[mode],{prompt:$('#prompt').value,language:$('#lang').value,subtitles:$('#subs').checked});}
@@ -177,10 +182,11 @@ function switchMode(next){
  all('#modes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));drawAssets();updatePrimary();updateLocks();
 }
 function drawVideo(){
- $('#exported').hidden=!exported;
+ $('#exported').hidden=!exported;$('#revealExport').hidden=Boolean(exported?.url);
  if(exported){const meta=[exported.width&&exported.height?exported.width+' × '+exported.height:'',exported.duration?exported.duration.toFixed(1)+' 秒':''].filter(Boolean);$('#exportName').textContent=[exported.name,...meta].join(' · ');$('#exportName').title=exported.name;}
 }
-function setVideo(asset){exported=asset;drawVideo();updatePrimary();if(asset)feedback('已导入 '+asset.name+'，点击生成时上传');}
+function setVideo(asset){exported=asset;drawVideo();updatePrimary();if(asset)feedback(asset.url?'已选择视频链接，生成时发送给模型':'已导入 '+asset.name+'，点击生成时上传');}
+$('#useVideoURL').onclick=()=>action(()=>{const raw=$('#videoURL').value.trim();let u;try{u=new URL(raw);}catch{throw Error('请输入有效的视频 HTTPS 地址');}if(u.protocol!=='https:'||u.username||u.password||u.hash)throw Error('请输入不带账号密码的视频 HTTPS 地址');setVideo({url:u.href,name:'公开视频链接'});});
 Object.entries(modes).forEach(([k,v])=>{const b=button(k,v,()=>switchMode(k));b.dataset.mode=k;$('#modes').append(b);});
 switchMode(Object.hasOwn(modes,localStorage.getItem('studio.lastMode'))?localStorage.getItem('studio.lastMode'):'text');
 function showAnchor(b){
@@ -209,8 +215,25 @@ function handleMenuEntry(request){
  const last=localStorage.getItem('studio.seedMode');
  switchMode(request.entry==='eleven'?'eleven':Object.hasOwn(modes,last)&&last!=='eleven'?last:'text');
 }
-async function refresh(){if(polling)return;polling=true;try{
- state=await rpc('state');handleMenuEntry(state.menuEntry);showAnchor(state.binding);renderCurrentHistory();window.elevenPanel?.refresh?.(state);window.keySettings?.refresh();window.resultsUI.progress(state);$('#storageStatus').textContent=state.hasStorage?'已保存':'尚未配置';
+function refresh(fresh=false){
+ if(pendingRefresh&&!fresh)return pendingRefresh;
+ // 设置变更后立即重新读取。较早发出的轮询可能迟到，不能把界面切回旧站点。
+ const version=++refreshVersion;
+ pendingRefresh=rpc('state').then(snapshot=>{
+   if(version!==refreshVersion)return;
+   const previous=state.seedSite;
+   state={...snapshot,seedSite:snapshot.seedSite||'sg'};
+   stateReady=true;
+   if(previous!==state.seedSite)clearSeedDrafts();
+   renderState();
+ }).finally(()=>{if(version===refreshVersion)pendingRefresh=null;});
+ return pendingRefresh;
+}
+function renderState(){
+ handleMenuEntry(state.menuEntry);showAnchor(state.binding);renderCurrentHistory();window.elevenPanel?.refresh?.(state);window.resultsUI.progress(state);
+ const site=seedSites[state.seedSite];
+ $('#storageStatus').textContent=site.label+' · '+(state.hasStorage?'已保存':'尚未配置');
+ $('#storageHint').textContent='使用自己的'+site.bucket+' TOS 私有桶（'+site.region+'）。点击生成时，插件会上传所选视频供模型读取。可在桶内为 seed-audio-studio/ 设置自动清理。';
  window.drawCaptureProgress?.(state);
  updateLocks();$('#stop').hidden=!state.cancelable;
  updatePrimary();
@@ -219,7 +242,7 @@ async function refresh(){if(polling)return;polling=true;try{
    if($('#feedback').textContent!==notice)$('#feedback').textContent=notice;
    $('footer').className='working';
  }else{if($('#feedback').textContent!==message)$('#feedback').textContent=message;$('footer').className=warning?'warn':'';}
- }finally{polling=false;}}
+}
 function setLock(control,reason){
  control.disabled=Boolean(reason);
  if(reason)control.dataset.disabledReason=reason;else delete control.dataset.disabledReason;
@@ -227,10 +250,14 @@ function setLock(control,reason){
 function updateLocks(){
  const busy=working||state.busy,host=state.connection?'关闭插件后，从达芬奇脚本菜单重新打开':'';
  const wait=busy?'请等当前操作完成':'';
- setLock($('#generate'),wait||(state.hasKey&&mode!=='eleven'?host:''));
- setLock($('#demo'),wait||host);
- setLock($('#saveStorage'),storageBusy?'正在保存视频存储配置':wait);
- setLock($('#clearStorage'),storageBusy?'正在更新视频存储配置':wait||(!state.hasStorage?'尚未保存视频存储配置':''));
+ const changeLock=seedSiteLock();
+ setLock($('#generate'),changeLock||wait||(mode!=='eleven'&&state.hasKey?host:''));
+ setLock($('#demo'),changeLock||wait||host);
+ const storageLock=changeLock||wait||(storageBusy?'正在更新视频存储配置':'');
+ setLock($('#saveStorage'),storageLock);
+ setLock($('#clearStorage'),storageLock||(!state.hasStorage?'尚未保存视频存储配置':''));
+ for(const field of all('#storagePanel input'))field.disabled=!!storageLock;
+ window.keySettings?.refresh();
  for(const b of all('[data-bind], #timelineAudio, #timelineVideo, [data-action=pool], [data-action^=export]'))setLock(b,wait||host);
 }
 async function long(fn,phase='正在处理'){
@@ -267,41 +294,61 @@ function updatePrimary(){
    $('#generateLabel').textContent=label;$('#generate').setAttribute('aria-label',label);
    $('#cost').textContent=window.elevenPanel?.cost?.()||'生成使用 ElevenLabs 账号额度';return;
  }
- const label=!state.hasKey?'配置模型密钥':needsVideo()&&!exported?'导入视频':needsVideo()&&!state.hasStorage?'配置视频存储':'生成';
+ const site=seedSites[state.seedSite];
+ const label=!state.hasKey?'配置模型密钥':needsVideo()&&!exported?'导入视频':needsVideo()&&!exported?.url&&!state.hasStorage?'配置视频存储':'生成';
  $('#generateLabel').textContent=label;$('#generate').setAttribute('aria-label',label);
- $('#cost').textContent=!state.hasKey?'首次使用需连接 ModelArk':needsVideo()?'生成时上传视频，按账号计费':'生成按 BytePlus 账号计费';
+ $('#cost').textContent=stateReady?site.label+' · '+(!state.hasKey?'请先配置密钥':needsVideo()?(exported?.url?'生成时发送视频链接，按账号计费':'生成时上传视频，按账号计费'):'生成按账号计费'):'正在读取账号设置…';
 }
 $('.skip').onclick=e=>{e.preventDefault();$('#editor').focus();};
 $('#removeVideo').onclick=()=>{setVideo(null);feedback('已移除所选视频');$('#localVideo').focus();};
 $('#generate').onclick=()=>action(async()=>{
+ if(seedSiteLock())return;
  if(mode==='eleven')return window.elevenPanel.submit();
  if(!state.hasKey){$('#settings').click();$('#key').focus();return;}
  if(needsVideo()&&!exported){$('#localVideo').click();return;}
- if(needsVideo()&&!state.hasStorage){$('#settings').click();$('#storagePanel').open=true;$('#bucket').focus();return;}
+ if(needsVideo()&&!exported?.url&&!state.hasStorage){$('#settings').click();$('#storagePanel').open=true;$('#bucket').focus();return;}
  const issue=syncReferences();if(issue){selectReference(issue);throw Error(issue.message);}
  remember();const d=drafts[mode];
- await long(async()=>{const id=await rpc('generate',{mode,prompt:d.prompt,refs:['voice','video'].includes(mode)?d.assets.map(a=>a.id):[],source:d.assets[0]?.id,videoId:exported?.id,language:d.language,subtitles:d.subtitles});return jobCompletion(id,'seed');},'正在提交 Seed Audio 任务');
+ await long(async()=>{const id=await rpc('generate',{site:state.seedSite,mode,prompt:d.prompt,refs:['voice','video'].includes(mode)?d.assets.map(a=>a.id):[],source:d.assets[0]?.id,videoId:exported?.id,video:exported?.url,language:d.language,subtitles:d.subtitles});return jobCompletion(id,'seed');},'正在提交 Seed Audio 任务');
 });
 $('#settings').onclick=()=>{$('#dialogMsg').textContent='';$('#storageReport').textContent='';$('#dialog').showModal();};
 function clearStorageFields(){for(const id of ['bucket','access','secret'])$('#'+id).value='';}
+function clearSeedDrafts(){
+ clearStorageFields();$('#storageReport').textContent='';$('#dialogMsg').textContent='';
+ window.keySettings?.clearSeed();
+}
+function seedSiteLock(){
+ if(pendingSeedSite)return '正在切换 Seed 站点';
+ return stateReady?'':'正在读取账号设置';
+}
+async function selectSeedSite(site){
+ if(!Object.hasOwn(seedSites,site)||site===state.seedSite||seedSiteLock()||storageBusy||working||state.busy||window.keySettings.anyKeyBusy())return;
+ pendingSeedSite=site;clearSeedDrafts();updateLocks();
+ try{
+   await rpc('setSeedSite',{site});
+   // 只有读到新站点的密钥和存储状态后，才能重新开放提交。
+   stateReady=false;await refresh(true);
+ }finally{pendingSeedSite='';updateLocks();updatePrimary();}
+}
 $('#dialog').onclose=()=>{$('#key').value='';clearStorageFields();};
 async function changeStorage(remove=false){
- if(storageBusy||working||state.busy)return;
- if(remove&&!confirm('移除本机保存的视频存储配置？'))return;
+ if(seedSiteLock()||storageBusy||working||state.busy)return;
+ const site=state.seedSite;
+ if(remove&&!confirm('移除'+seedSites[site].label+'在本机保存的视频存储配置？'))return;
  const report=$('#storageReport');
  storageBusy=true;updateLocks();report.classList.remove('err');report.textContent=remove?'正在移除…':'正在保存…';
  try{
-   if(remove)await rpc('forgetStorage');
-   else await rpc('saveStorage',{bucket:$('#bucket').value.trim(),accessKey:$('#access').value.trim(),secret:$('#secret').value.trim()});
-   clearStorageFields();await refresh();
-   report.textContent=remove?'已移除本机视频存储配置':'视频存储配置已加密保存';
- }catch(e){report.classList.add('err');report.textContent=e.message;}
+   if(remove)await rpc('forgetStorage',{site});
+   else await rpc('saveStorage',{site,bucket:$('#bucket').value.trim(),accessKey:$('#access').value.trim(),secret:$('#secret').value.trim()});
+   await refresh(true);
+   if(site===state.seedSite){clearStorageFields();report.textContent=remove?'已移除本机视频存储配置':'视频存储配置已加密保存';}
+ }catch(e){if(site===state.seedSite){report.classList.add('err');report.textContent=e.message;}}
  finally{storageBusy=false;updateLocks();}
 }
 $('#saveStorage').onclick=()=>changeStorage();
 $('#clearStorage').onclick=()=>changeStorage(true);
 $('#demo').onclick=()=>action(async()=>{
- if(working||state.busy||state.connection)return;
+ if(seedSiteLock()||working||state.busy||state.connection)return;
  $('#dialog').close();
  await long(async()=>jobCompletion(await rpc('demo'),'seed'),'正在准备两条测试音');
 });

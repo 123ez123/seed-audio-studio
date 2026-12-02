@@ -40,6 +40,7 @@
             <button id="timelineVideo" data-icon="clip" title="从时间线抓取视频">时间线抓取</button>
             <button data-action="exportVideo" data-icon="range" title="将绑定范围导出为参考视频"></button>
           </div>
+          <details><summary>使用公开视频链接</summary><label for="videoURL">视频 HTTPS 地址</label><input id="videoURL" type="url" placeholder="https://…" autocomplete="off"><button id="useVideoURL" type="button">使用链接</button></details>
           <div id="exported" class="asset" hidden><span id="exportName"></span><button id="revealExport" data-icon="folder" title="查看参考视频"></button><button id="removeVideo" data-icon="close" title="移除当前视频"></button></div>
         </section>
         <section id="sourceBox" hidden>
@@ -52,7 +53,7 @@
         <label class="check" id="subsBox"><input id="subs" type="checkbox" name="subtitles">同时保存字幕</label>
       </div>
       <div id="taskProgress" hidden></div>
-      <div class="submit"><small id="cost">提交给 BytePlus，按账号计费</small><button id="generate" class="primary" data-icon="spark"><span id="generateLabel">生成</span></button></div>
+      <div class="submit"><small id="cost">正在读取账号设置…</small><button id="generate" class="primary" data-icon="spark"><span id="generateLabel">生成</span></button></div>
     </section>
     <aside aria-labelledby="resultsTitle">
       <div class="paneHead"><h2 id="resultsTitle">生成结果</h2><button id="folder" data-icon="folder" title="打开结果目录"></button></div>
@@ -72,7 +73,7 @@
     <div id="accountKeys"></div>
     <div id="elevenSettings"></div>
     <details id="storagePanel"><summary>视频存储 <small id="storageStatus"></small></summary>
-      <p class="hint">使用自己的亚太（柔佛）TOS 私有桶。点击生成时，插件会上传所选视频供模型读取。可在桶内为 seed-audio-studio/ 设置自动清理。</p>
+      <p class="hint" id="storageHint"></p>
       <label for="bucket">桶名称</label><input id="bucket" name="bucket" spellcheck="false" autocomplete="off" placeholder="例如 studio-media…">
       <label for="access">Access Key ID</label><input id="access" name="accessKey" spellcheck="false" autocomplete="off">
       <label for="secret">Secret Access Key</label><input id="secret" name="storageSecret" type="password" autocomplete="off">

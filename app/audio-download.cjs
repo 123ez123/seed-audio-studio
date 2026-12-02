@@ -31,7 +31,9 @@ async function remoteAddress(raw, resolver = host => lookup(host, { all: true })
         const canonical=new URL('https://['+ip+']/').hostname;
         return /^\[::ffff:(?:0:)?c6(?:12|13):[0-9a-f]{1,4}\]$/i.test(canonical);
     };
-    if (/^[a-z0-9-]+\.tos-ap-southeast-1\.bytepluses\.com$/i.test(host) && addresses.length && addresses.every(x => proxyAddress(x.address))) {
+    // 北京和新加坡分别使用火山引擎、BytePlus 的公开 TOS 桶域名。
+    const isSeedBucket = /^[a-z0-9-]+\.(?:tos-cn-beijing\.volces|tos-ap-southeast-1\.bytepluses)\.com$/i.test(host);
+    if (isSeedBucket && addresses.length && addresses.every(x => proxyAddress(x.address))) {
         try {
             addresses = await publicResolve(host, signal);
         }

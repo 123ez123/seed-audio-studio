@@ -34,9 +34,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await click('视频翻译');assert(await page.locator('#exported').isHidden());await click('视频配声');assert(await page.locator('#exported').isVisible());
   await click('配置视频存储');assert(await page.locator('#bucket').isVisible());await page.locator('#bucket').fill('fixture-bucket');
   await page.locator('#access').fill('testAK');await page.locator('#secret').fill('testSK');await click('保存存储配置');await click('关闭设置');
-  assert.equal(await page.locator('#secret').inputValue(),'');assert.equal(await page.locator('input[type=url],#put,#video,#uploadBox').count(),0);
+  assert.equal(await page.locator('#secret').inputValue(),'');assert.equal(await page.locator('#put,#video,#uploadBox').count(),0);
   assert.equal(await page.evaluate(()=>qa.calls.filter(x=>x.name==='generate').length),0);await click('生成');
   const payload=await page.evaluate(()=>qa.calls.find(x=>x.name==='generate').p);assert.equal(payload.videoId,'fixture-video');assert.equal(payload.video,undefined);
+  await page.locator('#videoBox summary').click();
+  await page.locator('#videoURL').fill('https://example.org/reference.mp4');
+  await page.locator('#useVideoURL').click();
+  assert.equal(await page.locator('#exportName').textContent(),'公开视频链接');
+  assert(await page.locator('#revealExport').isHidden());
+  await page.locator('#removeVideo').click();
+  await click('从电脑导入视频');
   await click('从电脑导入参考素材');await page.getByText('@audio1 · 角色参考.wav',{exact:true}).waitFor();
   if(process.argv[2]){
    await page.evaluate(()=>{qa.state.jobs=[qa.job];});await page.getByText('角色对白 · 6.0 s').waitFor();

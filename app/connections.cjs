@@ -1,15 +1,28 @@
 'use strict';
 
+const {getSeedSite} = require('./seed-sites.cjs');
+
+function seedProvider(site) {
+  const {base, keyPage, model} = getSeedSite(site);
+  return {
+    keyPage, endpoint: base + '/models',
+    headers: key => ({Authorization: 'Bearer ' + key}),
+    valid: data => Array.isArray(data?.data) && data.data.every(item => typeof item?.id === 'string' && item.id.length > 0),
+    verified: data => {
+      if (site === 'sg') return data.data.length ? '已接通，可读取当前项目的模型列表。' : '已接通，当前项目的可见模型列表为空。';
+      // 模型目录只能验证凭据和模型可见性。生成权限需要用该账号实际生成后才能确认。
+      return data.data.some(item => item.id === model)
+        ? '已接通火山方舟北京，列表中可见 Seed Audio 1.5。首次生成可验证调用权限。'
+        : '已接通火山方舟北京，当前模型列表未列出 Seed Audio 1.5。请检查项目和模型开通状态。';
+    },
+    restricted: '模型列表读取受限，请核对项目权限和 IP 白名单。生成权限需按模型确认。'
+  };
+}
+
 // 仅主进程使用这张固定地址表。界面传入服务名，不能传入接收凭据的网址。
 const providers = new Map([
-  ['seed', {
-    keyPage: 'https://ai.byteplus.com/ark/region:ap-southeast-1/apiKey',
-    endpoint: 'https://ark.ap-southeast.bytepluses.com/api/v3/models',
-    headers: key => ({Authorization: 'Bearer ' + key}),
-    valid: data => Array.isArray(data?.data) && data.data.every(model => typeof model?.id === 'string' && model.id.length > 0),
-    verified: data => data.data.length ? '已接通，可读取当前项目的模型列表。' : '已接通，当前项目的可见模型列表为空。',
-    restricted: '模型列表读取受限，请核对项目权限和 IP 白名单。生成权限需按模型确认。'
-  }],
+  ['seed', seedProvider('sg')],
+  ['seed-cn', seedProvider('cn')],
   ['eleven', {
     keyPage: 'https://elevenlabs.io/app/developers/api-keys',
     endpoint: 'https://api.elevenlabs.io/v2/voices?page_size=1&include_total_count=false',

@@ -71,6 +71,9 @@ dialog::backdrop{background:#09090c99}.dialogTitle{position:sticky;top:0;z-index
 .credentialHead,.credentialInput{display:flex;align-items:center;gap:7px}
 .credentialHead{justify-content:space-between;margin-bottom:4px}
 .credentialHead h3{font-size:13px;font-weight:600}
+.seedSiteChoice{display:flex;align-items:center;gap:10px;margin:3px 0 7px}
+.seedSiteChoice label{margin:0;color:var(--muted);font-size:12px}
+.seedSiteChoice select{width:auto;min-width:0;flex:1}
 .credentialInput input{min-width:0;flex:1}
 .credentialCard button.keyLink{min-height:26px;font-size:12px;padding:0 3px;color:#eab7aa}
 .credentialCard button.keyVerify{padding:0 10px;white-space:nowrap;background:#38383f;border-color:#53535c}

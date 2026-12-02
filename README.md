@@ -11,7 +11,7 @@
 1. 完整解压与你系统对应的 ZIP。macOS 双击 `Install-Mac.command`，Windows 双击 `Install-Windows.cmd`。Windows 自定义安装目录请先启动 Resolve。安装器会校验文件并安装到当前用户目录。
 2. 打开一个有时间线的工程，在 **工作区 → 脚本** 选 **Seed Audio Studio** 或 **ElevenLabs 电影配音**，两者共用「达芬奇声音工作室」窗口。Mac 验证使用 DaVinci Resolve Studio 21.2。更新旧版本前，请先保存需要保留的台词草稿并关闭插件窗口。
 3. 可先打开右上角齿轮，运行 **本机回填测试**。完成后点底部 **查看这次结果**，可定位两条 2 秒测试音。可以试听，点击 **回填到时间线** 后写入音轨。
-4. 右上齿轮的两张服务卡分别配置密钥。点 **获取 API Key** 直达所选服务的管理页，输入后点 **保存并验证**。已有密钥可以点 **验证连接**。插件分别读取 ModelArk 模型列表或 ElevenLabs 账号声音列表，结果会说明已接通、密钥错误、权限受限或网络异常。[BytePlus 模型查询](https://docs.byteplus.com/en/docs/modelark/models-api) · [ElevenLabs 声音列表](https://elevenlabs.io/docs/api-reference/voices/search)
+4. 右上齿轮的两张服务卡分别配置密钥。Seed 支持「火山方舟 · 北京」和「BytePlus · 新加坡」，每个地区单独保存密钥。点 **获取 API Key** 直达所选服务的管理页，输入后点 **保存并验证**。已有密钥可以点 **验证连接**。插件分别读取 ModelArk 模型列表或 ElevenLabs 账号声音列表，结果会说明已接通、密钥错误、权限受限或网络异常。[北京站获取密钥](https://ark.volcengine.com/region:cn-beijing/apikey) · [火山方舟音频接口](https://ark.volcengine.com/region:cn-beijing/docs/generate-audio-api) · [BytePlus 模型查询](https://docs.byteplus.com/en/docs/modelark/models-api) · [ElevenLabs 声音列表](https://elevenlabs.io/docs/api-reference/voices/search)
 5. 点生成后，按钮上方显示当前阶段和已等时间。等待云端合成时显示滚动条，上传或接收有确定长度的文件时显示当前阶段的百分比。完成后点 **查看这次结果** 可以从其他任务页直接跳回对应版本。右栏常显最新版号，历史、长台词和参数可以展开。播放器显示正在试听的角色与版本，用进度条或方向键定位。
 6. 试听后点所选版本的 **回填到时间线**。ElevenLabs 在点击回填时读取播放头，优先使用空音轨。Seed Audio 写入生成前绑定的原剪点。回填完成后查看返回的轨道号和帧位置。
 
@@ -28,11 +28,13 @@
 | 台词配音 | 输入台词、人物与表演要求 |
 | 参考音色 | 导入 1–6 段参考声音，在台词中用 `@audio1` 等编号指定角色。移除已引用的声音后，可定位台词并重新指定 |
 | 看图配音 | 导入角色图，填写想听到的台词与情绪 |
-| 视频配声 | 导入 MP4/MOV 或抓取镜头，描述对白、环境声，按需加入样音 |
-| 视频翻译 | 导入视频并选择目标语言，可同时保存字幕 |
+| 视频配声 | 导入 MP4/MOV、抓取镜头或填写可访问的 HTTPS 视频链接，描述对白、环境声，按需加入样音 |
+| 视频翻译 | 导入视频或填写可访问的 HTTPS 视频链接并选择目标语言，可同时保存字幕 |
 | 声音拆轨 | 导入混合录音，描述想单独拿出的声音 |
 
-导入视频只做本机检查。首次使用视频任务，需要在 **齿轮 → 视频存储** 填自己的 BytePlus TOS 私有桶名称和拥有该桶指定前缀读写权限的 AK/SK。插件使用亚太（柔佛）`ap-southeast-1`。点击生成后，程序先上传，再把有效期 4 小时的临时读取地址交给模型。源视频保存在桶的 `seed-audio-studio/` 下，可为这个前缀设置到期清理。存储和流量按供应商规则计费。模型和存储密钥由 Electron 调用操作系统加密后保存。[BytePlus 地域与端点](https://docs.byteplus.com/en/docs/tos/docs-region-and-endpoint) · [模型输入与输出](https://byteplus-sa.github.io/ComfyUI-BytePlus-ModelArk/nodes/seed-audio-1-5/)
+导入本机视频或抓取时间线视频后，生成前需要在 **齿轮 → 视频存储** 配置相应地区的 TOS 私有桶名称和具有该桶指定前缀读写权限的 AK/SK。也可以展开 **使用公开视频链接**，使用云端模型能访问的 HTTPS 视频地址；这种方式不需要配置本插件的视频存储，但链接所指视频必须由你授权并能被服务端读取。本机抓取的视频不会自动变成公网链接。
+
+北京站使用华北（北京）`cn-beijing`，新加坡站使用亚太（柔佛）`ap-southeast-1`。两地的存储配置各自保存。使用本地视频时，点击生成后，程序先上传，再把有效期 4 小时的临时读取地址交给模型。源视频保存在桶的 `seed-audio-studio/` 下，可为这个前缀设置到期清理。存储和流量按供应商规则计费。模型和存储密钥由 Electron 调用操作系统加密后保存。[BytePlus 地域与端点](https://docs.byteplus.com/en/docs/tos/docs-region-and-endpoint) · [模型输入与输出](https://byteplus-sa.github.io/ComfyUI-BytePlus-ModelArk/nodes/seed-audio-1-5/)
 
 ## 时间线操作
 
@@ -52,6 +54,6 @@ npm run test:ui
 python3 tests/package.py dist
 ```
 
-Lua 菜单脚本调用 Resolve 提供的宿主 API。Electron 主进程处理媒体、文件选择、加密设置与网络请求。界面通过受限的预加载接口访问这些操作。测试使用模拟的云端响应。付费模型生成、账号开通和真实视频桶的读写需要用实际账号联测，Windows 上的 Resolve 窗口也需要真机验收。
+Lua 菜单脚本调用 Resolve 提供的宿主 API。Electron 主进程处理媒体、文件选择、加密设置与网络请求。界面通过受限的预加载接口访问这些操作。Mac 上已实际测试北京站部分生成、HTTPS 视频链接和时间线回填；视频纯音效请求在一次测试中被服务端拒绝，实际结果以服务端为准。自动测试包含模拟云端响应；Windows 上的 Resolve 窗口和真实视频桶的端到端流程仍需要真机验收。
 
 项目采用 [MIT 许可](LICENSE)。第三方组件见[版权说明](THIRD_PARTY_NOTICES.md)。

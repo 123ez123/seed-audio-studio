@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {atomic}=require('./store.cjs'),api=require('./provider.cjs'),wave=require('./wave.cjs');
 const {download}=require('./audio-download.cjs');
+const {getSeedSite}=require('./seed-sites.cjs');
 function downloadReason(error,signal) {
   // 不向界面转发系统路径、签名 URL 或供应商原始正文。只将已识别的故障换成可操作的中文说明。
   const code=String(error?.code || ''), message=String(error?.message || '');
@@ -35,10 +36,12 @@ class Jobs{
   save(){atomic(this.file,this.list);}
   pack(value){api.ensure(this.secure.isEncryptionAvailable(),'系统密钥库不可用');return this.secure.encryptString(value).toString('base64');}
   unpack(value){return this.secure.decryptString(Buffer.from(value,'base64'));}
-  keyFile(){return path.join(this.dir,'credential.json');}
-  setKey(key){api.ensure(typeof key==='string'&&key.trim().length>=8&&key.length<4096&&!/\s/.test(key.trim()),'密钥格式无效');atomic(this.keyFile(),this.pack(key.trim()));}
-  state(){
-    return {phase:this.phase,progress:this.busy?{value:this.stageFraction,startedAt:this.startedAt}:null,busy:this.busy,cancelable:!!this.controller,hasKey:fs.existsSync(this.keyFile()),output:this.output,jobs:this.list.slice().reverse().map(({id,label,binding,state,entries,error,demo,time,provider,take,takeNumber,characterCost})=>({id,label,binding,state,error,demo,time,provider,take,takeNumber,characterCost,entries:entries.map(({name,index,kind,ready,filled,duration,error})=>({name,index,kind,ready,filled,duration,error}))}))};
+  keyFile(site='sg'){
+    getSeedSite(site);return path.join(this.dir,site==='cn'?'credential-cn.json':'credential.json');
+  }
+  setKey(key,site='sg'){api.ensure(typeof key==='string'&&key.trim().length>=8&&key.length<4096&&!/\s/.test(key.trim()),'密钥格式无效');atomic(this.keyFile(site),this.pack(key.trim()));}
+  state(site='sg'){
+    return {phase:this.phase,progress:this.busy?{value:this.stageFraction,startedAt:this.startedAt}:null,busy:this.busy,cancelable:!!this.controller,hasKey:fs.existsSync(this.keyFile(site)),output:this.output,jobs:this.list.slice().reverse().map(({id,label,binding,state,entries,error,demo,time,provider,seedSite,take,takeNumber,characterCost})=>({id,label,binding,state,error,demo,time,provider,seedSite,take,takeNumber,characterCost,entries:entries.map(({name,index,kind,ready,filled,duration,error})=>({name,index,kind,ready,filled,duration,error}))}))};
   }
   setPhase(label,value=null){
     this.phase=label;this.stageFraction=Number.isFinite(value)?Math.min(1,Math.max(0,value)):null;
@@ -48,15 +51,16 @@ class Jobs{
     try{return await fn();}finally{this.phase='';this.busy=false;this.controller=null;}
   }
   cancel(){this.controller?.abort();}
-  async start(input,binding,demo=false,prepareVideo=null){
+  async start(input,binding,demo=false,prepareVideo=null,site='sg'){
+    const siteConfig=getSeedSite(site);
     return this.lock('准备素材',async()=>{
       api.ensure(this.host&&binding,'请先绑定达芬奇时间线');await this.host.check(binding);
       let body,key;
       if(!demo){
-        api.ensure(fs.existsSync(this.keyFile()),'请先在齿轮里保存新加坡 ModelArk 密钥');
-        key=this.unpack(JSON.parse(fs.readFileSync(this.keyFile())));
+        api.ensure(fs.existsSync(this.keyFile(site)),'请先在设置里保存'+siteConfig.label+'密钥');
+        key=this.unpack(JSON.parse(fs.readFileSync(this.keyFile(site))));
         const transfer=prepareVideo?.();
-        body=api.build(transfer?{...input,video:transfer.url}:input,this.assets);
+        body=api.build(transfer?{...input,video:transfer.url}:input,this.assets,site);
         this.controller=new AbortController();
         // 上传前先检查台词和素材。上传成功并再次核对工程后，才记录和提交计费任务。
         if(transfer){
@@ -75,6 +79,7 @@ class Jobs{
       fs.mkdirSync(dir,{recursive:true,mode:0o700});
       const label=demo?'本机双轨测试':({text:'台词配音',voice:'参考音色',image:'看图配音',video:'视频配声',translate:'视频翻译',stems:'声音拆轨'})[input.mode];
       const job={id,label,demo,time:Date.now(),binding,state:'submitting',entries:[]};
+      if(!demo)job.seedSite=site;
       this.list.push(job);this.save();
       try{
         if(demo){
@@ -84,13 +89,13 @@ class Jobs{
           job.state='ready';this.save();return id;
         }
         this.setPhase('等待 Seed Audio 生成声音');
-        const response=await this.services.post(body,key,this.controller.signal);
+        const response=await this.services.post(body,key,this.controller.signal,site);
         const artifacts=api.artifacts(response);
         // 已计费结果先留下可恢复的加密凭据。下载失败只重取文件，不重发生成请求。
         job.receipt=this.pack(JSON.stringify(artifacts.map(a=>a.url||null)));job.generation=String(response.id);
         job.entries=artifacts.map((a,i)=>({index:i,kind:a.kind,name:a.name,file:path.join(dir,String(i+1).padStart(2,'0')+(a.kind==='audio'?'.wav':'.srt')),ready:false}));
         job.state='downloading';this.save();await this.collect(job,this.controller.signal);return id;
-      }catch(e){job.state=job.receipt?'partial':'unknown';job.error=this.controller?.signal.aborted?'已停止本机等待，请先到控制台核对计费':String(e.message).replaceAll(key||'\0','***').slice(0,270);this.save();throw Object.assign(Error(job.error),{jobId:id});}
+      }catch(e){job.state=job.receipt?'partial':e.rejected?'rejected':'unknown';job.error=this.controller?.signal.aborted?'已停止本机等待，请先到控制台核对计费':String(e.message).replaceAll(key||'\0','***').slice(0,270);this.save();throw Object.assign(Error(job.error),{jobId:id});}
     });
   }
   async startEleven(input,prefs){
